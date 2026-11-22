@@ -3,7 +3,7 @@
  *
  *   上电 → 初始化各模块 → 待机（屏幕显示 READY 和启停区号）
  *     按 KEY1：切换启停区 1/2
- *     按 KEY0：一键启动，跑完整场比赛
+ *     按 KEY0：一键启动；舵机测试模式只运行桌面空载演示（按 KEY2 停止）
  *     电脑串口输入命令：单项调试（输入 help 查看）
  */
 #include "app.h"
@@ -47,7 +47,25 @@ void app_main(void)
 
 #if SERVO_TEST_MODE
     LOG("固件：ServoBench 20261113，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
+#if ARM_CYCLE_DEMO_HOME_ON_BOOT
+    LOG("==== 舵机测试模式：从已记录的路线或确认净空的姿态上电归位 ====");
+    if (!port_key_down(PORT_KEY_AUX)) {
+        display_set_status("HOME CHECK");
+        sys_wait_ms(1000);  /* 给舵机上电与通信留出时间，KEY2/stop 可取消 */
+        if (!sys_aborted() && !port_key_down(PORT_KEY_AUX)) {
+            const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+            port_led(0, true);
+            arm_cycle_result_t r = arm_cycle_demo_home(&plan);
+            port_led(0, false);
+            if (r == ARM_CYCLE_OK) LOG("上电归位：已在取料上方");
+            else LOG("上电归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
+        }
+    }
+    sys_key_resync(PORT_KEY_START);
+    sys_key_resync(PORT_KEY_ZONE);
+#else
     LOG("==== 舵机测试模式：机械臂上电不动 ====");
+#endif
     LOG("先输入 sscan 看总线上有哪些舵机；snudge <ID> <步数> 小幅度转（最多 ±200 步 ≈ ±17°）；sfree <ID> 卸力");
     LOG("三个舵机出厂 ID 都是 1：改 ID 时总线上只能接一个（sid st 1 2 / sid st 1 3）");
     LOG("夹爪 SC09：只接夹爪时 sid sc 1 4；之后 snudge g <步数> 小幅度转，sfree g 卸力");
@@ -61,7 +79,11 @@ void app_main(void)
 
     int zone = 1;
     show_ready(zone);
+#if SERVO_TEST_MODE
+    LOG("待机：KEY0 桌面演示，KEY1 归位，KEY2 停止");
+#else
     LOG("待机：KEY1 切换启停区，KEY0 启动；串口输入 help 查看调试命令");
+#endif
     beep(80);
 
     uint32_t last_blink = 0;
@@ -69,14 +91,18 @@ void app_main(void)
     for (;;) {
         sys_poll();
 
+#if !SERVO_TEST_MODE
         if (sys_key_pressed(PORT_KEY_ZONE)) {
             zone = (zone == 1) ? 2 : 1;
             show_ready(zone);
             LOG("出发启停区 = %d", zone);
             beep(40);
         }
+#endif
 
-#if !SERVO_TEST_MODE
+#if SERVO_TEST_MODE
+        console_poll_arm_buttons();
+#else
         if (sys_key_pressed(PORT_KEY_START)) {
             beep(150);
             mission_cfg_t cfg = { zone, false, "" };

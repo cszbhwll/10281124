@@ -31,6 +31,8 @@ typedef struct {
     uint32_t stamp;        /* 收到这条数据的时间 */
 } vision_tt_t;
 
+typedef enum { VTT_MISSING, VTT_BAD_FRAME, VTT_STALE, VTT_FRESH } vision_tt_status_t;
+
 typedef struct { bool found; float dx, dy; bool has_dth; float dth_deg; uint32_t stamp; } vision_ring_t;
 
 void vision_init(void);
@@ -39,6 +41,7 @@ void vision_set_mode(vision_mode_t m);
 
 bool vision_get_qr(char *out, int maxlen, uint32_t max_age_ms);
 bool vision_get_tt(vision_tt_t *out, uint32_t max_age_ms);
+vision_tt_status_t vision_tt_status(vision_tt_t *out, uint32_t max_age_ms);
 bool vision_get_ring(vision_ring_t *out, uint32_t max_age_ms);
 int  vision_obstacle_mm(uint32_t max_age_ms);   /* 0 = 没有或数据过期 */
 void vision_clear(void);

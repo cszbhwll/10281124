@@ -8,6 +8,7 @@
 #include "robot_config.h"
 #include "field.h"
 #include "arm.h"
+#include "bus_servo.h"
 #include "port.h"
 #include "task_code.h"
 #include "tof.h"
@@ -28,9 +29,22 @@ static double    ch_cnt[4];
 static task_t    T;
 
 /* ---------- 舵机 ---------- */
-typedef struct { float pos; int goal; int speed; float vel; } sv_t;   /* vel：当前速度（模拟加减速） */
+typedef struct { float pos; int goal; int speed; float vel; bool torque; } sv_t;
 static sv_t st[4];   /* ST 总线：ID 1..3 */
-static sv_t sc[2];   /* SC 总线：ID 1 */
+enum { SIM_GRIP, SIM_PITCH };
+static sv_t sc[2];   /* SC09 夹爪与腕部俯仰，按配置查找总线和 ID */
+enum { SIM_SC_MIN = 20, SIM_SC_MAX = 1003, SIM_GRIP_CONTACT_OFFSET = 40 };
+static sim_arm_fault_t s_arm_fault;
+static uint8_t s_arm_fault_id;
+static uint32_t s_arm_fault_at, s_arm_fault_until;
+static unsigned s_arm_writes;
+static int s_arm_open_bias, s_arm_close_bias;
+static uint32_t s_arm_grip_retarget_until;
+static int s_arm_first_grip_move;
+static uint8_t s_arm_grip_temp;
+static int s_arm_pitch_bias_goal, s_arm_pitch_bias;
+static struct { int target; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
+static unsigned s_arm_yaw_count;
 
 /* ---------- 物料 ---------- */
 typedef enum { M_NONE, M_TT, M_FIELD, M_SLOT, M_GRIP, M_FALLEN } mloc_t;
@@ -188,10 +202,20 @@ void sim_init(const sim_cfg_t *cfg)
     s_t = 0;
     P = field_start_pose(C.start_zone);
     memset(ch_cmd, 0, sizeof ch_cmd); memset(ch_spd, 0, sizeof ch_spd); memset(ch_cnt, 0, sizeof ch_cnt);
-    for (int i = 0; i < 4; i++) { st[i].pos = 2048; st[i].goal = 2048; st[i].speed = 0; }
+    for (int i = 0; i < 4; i++) st[i] = (sv_t){ .pos = 2048, .goal = 2048 };
     st[1].pos = FOLD_YAW_RAW; st[2].pos = FOLD_SHOULDER_RAW; st[3].pos = FOLD_ELBOW_RAW;
     for (int i = 1; i <= 3; i++) st[i].goal = (int)st[i].pos;
-    sc[1].pos = GRIP_RAW_OPEN; sc[1].goal = GRIP_RAW_OPEN;
+    sc[SIM_GRIP] = (sv_t){ .pos = GRIP_RAW_OPEN, .goal = GRIP_RAW_OPEN };
+    sc[SIM_PITCH] = (sv_t){ .pos = 512, .goal = 512 };
+    s_arm_fault = SIM_ARM_NORMAL;
+    s_arm_writes = 0;
+    s_arm_open_bias = 0;
+    s_arm_close_bias = 0;
+    s_arm_grip_retarget_until = 0;
+    s_arm_first_grip_move = -1;
+    s_arm_grip_temp = 23;
+    s_arm_pitch_bias = 0;
+    s_arm_yaw_count = 0;
     const char *err;
     if (!task_parse(C.task, &T, &err)) { fprintf(stderr, "sim: bad task %s\n", err); exit(2); }
     memset(M, 0, sizeof M);
@@ -237,9 +261,77 @@ static void grasp_point(float *x, float *y, float *z, float *rx, float *ry)
     *x = f.x; *y = f.y; *z = pr.z; *rx = pr.x; *ry = pr.y;
 }
 
-/* 夹爪合上：看夹持区内有没有物料 */
-static void grip_close(void)
+static vec3_t sim_arm_point(const arm_cycle_pose_t *pose)
 {
+    float q[3];
+    raw_to_q(pose->raw[0], YAW_ZERO_RAW, YAW_DIR, &q[0]);
+    raw_to_q(pose->raw[1], SHOULDER_ZERO_RAW, SHOULDER_DIR, &q[1]);
+    raw_to_q(pose->raw[2], ELBOW_ZERO_RAW, ELBOW_DIR, &q[2]);
+    vec3_t p;
+    arm_fk(q, &p);
+    return p;
+}
+
+void sim_arm_fixture(const arm_cycle_plan_t *plan, bool material)
+{
+    memset(M, 0, sizeof M);
+    for (int i = 1; i <= 3; i++) {
+        int raw = plan->pick_above.raw[i - 1];
+        st[i] = (sv_t){ .pos = (float)raw, .goal = raw };
+    }
+    int pitch = plan->pick_above.raw[3];
+    sc[SIM_PITCH] = (sv_t){ .pos = (float)pitch, .goal = pitch };
+    sc[SIM_GRIP] = (sv_t){ .pos = (float)plan->grip_open, .goal = plan->grip_open };
+    if (material) {
+        vec3_t p = sim_arm_point(&plan->pick);
+        point_t f = robot_to_field(P, p.x, p.y);
+        M[0] = (mat_t){ .loc = M_FIELD, .color = 1, .x = f.x, .y = f.y };
+    }
+}
+
+void sim_arm_fault(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms)
+{
+    sim_arm_fault_window(fault, id, at_ms, UINT32_MAX);
+}
+
+void sim_arm_fault_window(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms, uint32_t until_ms)
+{
+    s_arm_fault = fault;
+    s_arm_fault_id = id;
+    s_arm_fault_at = at_ms;
+    s_arm_fault_until = until_ms;
+}
+
+unsigned sim_arm_write_count(void) { return s_arm_writes; }
+void sim_arm_grip_bias(int opening, int closing)
+{
+    s_arm_open_bias = opening;
+    s_arm_close_bias = closing;
+}
+int sim_arm_first_grip_move(void) { return s_arm_first_grip_move; }
+void sim_arm_grip_temperature(uint8_t celsius) { s_arm_grip_temp = celsius; }
+void sim_arm_pitch_bias_at(int goal, int counts) { s_arm_pitch_bias_goal = goal; s_arm_pitch_bias = counts; }
+
+bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before)
+{
+    if (i >= s_arm_yaw_count) return false;
+    *target = s_arm_yaw_trace[i].target;
+    *before = s_arm_yaw_trace[i].before;
+    return true;
+}
+
+bool sim_arm_placed(const arm_cycle_pose_t *pose)
+{
+    vec3_t p = sim_arm_point(pose);
+    point_t f = robot_to_field(P, p.x, p.y);
+    return s_nev == 1 && s_gripped < 0 && M[0].loc == M_FIELD &&
+           hypotf(M[0].x - f.x, M[0].y - f.y) < 3.0f && fabsf(M[0].z) < 1.0f;
+}
+
+/* 夹爪合上：看夹持区内有没有物料 */
+static void grip_close(int close_goal)
+{
+    if (s_gripped >= 0) return;
     float gx, gy, gz, rx, ry;
     grasp_point(&gx, &gy, &gz, &rx, &ry);
     int best = -1; float bd = 1e9f;
@@ -263,7 +355,7 @@ static void grip_close(void)
         }
         m->loc = M_GRIP;
         s_gripped = best;
-        sc[1].goal = GRIP_RAW_CLOSE + 60;                /* 被物料挡住 */
+        sc[SIM_GRIP].goal = close_goal - SIM_GRIP_CONTACT_OFFSET;  /* 数值增加是合拢，物料提前挡住 */
         sim_note("[模拟] 夹住 %s 色物料（偏差 %.1fmm）\n", color_name(m->color), bd);
     } else {
         sim_note("[模拟] 空夹：夹持点(%.0f,%.0f,%.0f)\n", gx, gy, gz);
@@ -336,12 +428,23 @@ int sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n)
 /* ---------- 舵机总线 ---------- */
 static void servo_reply(int ch, uint8_t id, const uint8_t *prm, int n)
 {
-    uint8_t b[16];
+    uint8_t b[32];
     uint8_t len = (uint8_t)(n + 2), sum = (uint8_t)(id + len);
     b[0] = 0xFF; b[1] = 0xFF; b[2] = id; b[3] = len; b[4] = 0;
     for (int i = 0; i < n; i++) { b[5 + i] = prm[i]; sum = (uint8_t)(sum + prm[i]); }
     b[5 + n] = (uint8_t)~sum;
     q_put(ch, b, n + 6);
+}
+
+static bool arm_fault_at(sim_arm_fault_t fault, uint8_t id)
+{
+    return s_arm_fault == fault && s_arm_fault_id == id && s_t >= s_arm_fault_at && s_t < s_arm_fault_until;
+}
+
+static void servo_sim_put16(uint8_t *reg, int value, bool scs)
+{
+    reg[scs ? 0 : 1] = (uint8_t)(value >> 8);
+    reg[scs ? 1 : 0] = (uint8_t)value;
 }
 
 static void servo_packet(int ch, const uint8_t *b, int n)
@@ -350,7 +453,9 @@ static void servo_packet(int ch, const uint8_t *b, int n)
     const uint8_t *p = &b[5];
     (void)n;
     /* 夹爪 SC09 在哪条总线、用哪个 ID 由 robot_config.h 决定（GRIP_ON_ST_BUS） */
-    bool scs = (ch == PORT_UART_GRIP && id == SERVO_ID_GRIP);
+    bool grip = (ch == PORT_UART_GRIP && id == SERVO_ID_GRIP);
+    bool pitch = (ch == PORT_UART_PITCH && id == SERVO_ID_PITCH);
+    bool scs = grip || pitch;
     if (inst == 0x83) {                         /* 同步写：只给 ST3215 用 */
         if (ch != PORT_UART_SERVO_ST) return;
         int L = p[1], cnt = (b[3] - 4) / (L + 1);
@@ -358,36 +463,73 @@ static void servo_packet(int ch, const uint8_t *b, int n)
             const uint8_t *e = &p[2 + k * (L + 1)];
             int sid = e[0];
             if (sid < 1 || sid > 3) continue;
+            if (arm_fault_at(SIM_ARM_OFFLINE, (uint8_t)sid)) continue;
             st[sid].goal = e[2] | (e[3] << 8);
             st[sid].speed = e[6] | (e[7] << 8);
         }
         return;
     }
     sv_t *sv;
-    if (scs) sv = &sc[1];
+    if (grip) sv = &sc[SIM_GRIP];
+    else if (pitch) sv = &sc[SIM_PITCH];
     else if (ch == PORT_UART_SERVO_ST && id >= 1 && id <= 3) sv = &st[id];
     else return;                                 /* 不存在的舵机：不回复 */
+    if (arm_fault_at(SIM_ARM_OFFLINE, id)) return;
     if (inst == 0x01) { servo_reply(ch, id, NULL, 0); return; }
-    if (inst == 0x02 && p[0] == 66) {                       /* 读"是否在运动" */
-        uint8_t mv = fabsf((float)sv->goal - sv->pos) > 2.0f ? 1 : 0;
-        servo_reply(ch, id, &mv, 1);
-        return;
-    }
     if (inst == 0x02) {
-        int pos = (int)lroundf(sv->pos);
-        uint8_t r[2];
-        if (scs) { r[0] = (uint8_t)(pos >> 8); r[1] = (uint8_t)pos; } else { r[0] = (uint8_t)pos; r[1] = (uint8_t)(pos >> 8); }
-        servo_reply(ch, id, r, 2);
+        uint8_t reg[SREG_MOVING + 1] = { 0 };
+        if (p[1] > 26 || (unsigned)p[0] + p[1] > sizeof reg) return;
+        reg[SREG_ID] = id;
+        reg[SREG_TORQUE] = sv->torque;
+        servo_sim_put16(&reg[SREG_GOAL_POS], sv->goal, scs);
+        servo_sim_put16(&reg[SREG_PRESENT_POS], (int)lroundf(sv->pos), scs);
+        if (arm_fault_at(SIM_ARM_OVERLOAD, id))
+            servo_sim_put16(&reg[SREG_PRESENT_LOAD], 1024 | ARM_CYCLE_GRIP_LOAD_STOP, scs);
+        servo_sim_put16(&reg[9], scs ? SIM_SC_MIN : 0, scs);
+        servo_sim_put16(&reg[11], scs ? SIM_SC_MAX : 4095, scs);
+        reg[SREG_VOLTAGE] = scs ? 57 : 120;
+        const bool hot = arm_fault_at(SIM_ARM_HOT, id) ||
+                         (p[0] == SREG_PRESENT_POS && arm_fault_at(SIM_ARM_TEMP_SPIKE, id));
+        reg[SREG_TEMP] = hot ? ARM_CYCLE_HOME_TEMP_STOP : (grip ? s_arm_grip_temp : 23);
+        reg[SREG_MOVING] = sv->torque && !arm_fault_at(SIM_ARM_STALL, id) &&
+                           (fabsf((float)sv->goal - sv->pos) >= 0.5f ||
+                            (grip && s_t < s_arm_grip_retarget_until));
+        servo_reply(ch, id, &reg[p[0]], p[1]);
         return;
     }
     if (inst == 0x03) {
         uint8_t reg = p[0];
-        if (!scs && reg == 41) { sv->goal = p[2] | (p[3] << 8); sv->speed = p[6] | (p[7] << 8); }
+        s_arm_writes++;
+        if (reg == SREG_TORQUE) sv->torque = p[1] == 1;
+        if (!scs && reg == SREG_ACC) {
+            int target = p[2] | (p[3] << 8);
+            if (id == SERVO_ID_YAW && target != sv->goal &&
+                s_arm_yaw_count < sizeof s_arm_yaw_trace / sizeof s_arm_yaw_trace[0]) {
+                unsigned i = s_arm_yaw_count++;
+                s_arm_yaw_trace[i].target = target;
+                for (int j = 0; j < 3; j++) s_arm_yaw_trace[i].before.raw[j] = (int)lroundf(st[j + 1].pos);
+                s_arm_yaw_trace[i].before.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
+            }
+            sv->goal = target;
+            sv->speed = p[6] | (p[7] << 8);
+        }
         if (scs && reg == 42) {
             int goal = (p[1] << 8) | p[2];
             sv->speed = (p[5] << 8) | p[6];
             sv->goal = goal;
-            if (goal < (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) grip_close(); else grip_open();
+            if (grip && sv->torque && goal == (int)lroundf(sv->pos) &&
+                (s_arm_open_bias || s_arm_close_bias))
+                s_arm_grip_retarget_until = s_t + 120;
+            if (grip && sv->torque && goal != (int)lroundf(sv->pos)) {
+                if (s_arm_first_grip_move < 0) s_arm_first_grip_move = goal;
+                if (goal == ARM_CYCLE_DEMO_GRIP_OPEN_RAW) sv->goal += s_arm_open_bias;
+                if (goal == ARM_CYCLE_DEMO_GRIP_CLOSE_RAW) sv->goal -= s_arm_close_bias;
+            }
+            if (pitch && goal == s_arm_pitch_bias_goal) sv->goal += s_arm_pitch_bias;
+            if (grip && sv->torque && goal > sv->pos &&
+                goal > (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) grip_close(goal);
+            else if (grip && sv->torque && goal < sv->pos &&
+                     goal <= (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) grip_open();
         }
         servo_reply(ch, id, NULL, 0);
     }
@@ -421,7 +563,7 @@ void sim_uart_tx(int ch, const uint8_t *d, uint16_t n)
 }
 
 /* ---------- 视觉 ---------- */
-static void vision_emit(const char *s) { q_put(PORT_UART_VISION, (const uint8_t *)s, (int)strlen(s)); }
+void sim_vision_feed(const char *s) { q_put(PORT_UART_VISION, (const uint8_t *)s, (int)strlen(s)); }
 
 static void vision_step(void)
 {
@@ -432,7 +574,7 @@ static void vision_step(void)
         if (P.x > 1950.0f && fabsf(P.y - 1200.0f) < 150.0f && fabsf(wrap_pi(P.th)) < DEG2RAD(20)) {
             if (!s_qr_t) s_qr_t = s_t;                         /* 第一次让相机看到二维码的时刻 */
             snprintf(line, sizeof line, "$QR,%s\n", T.text);
-            vision_emit(line);
+            sim_vision_feed(line);
         }
     } else if (v_mode == 2) {
         pose_t tp = field_turntable_pose();
@@ -450,7 +592,7 @@ static void vision_step(void)
             if (at_front && hypotf(mr.x - ideal.x, mr.y - ideal.y) < 60.0f) { color = M[i].color; dx = mr.x - ideal.x; dy = mr.y - ideal.y; }
         }
         snprintf(line, sizeof line, "$TT,%d,%d,%.1f,%.1f\n", color, tt_stop_left > 0.3f ? 1 : 0, dx, dy);
-        vision_emit(line);
+        sim_vision_feed(line);
     } else if (v_mode == 3) {
         if (!C.vision_ring) return;
         /* 找离"理想放置点"最近的圆环 */
@@ -468,11 +610,11 @@ static void vision_step(void)
             if (hypotf(real.x - ideal.x, real.y - ideal.y) < 75.0f) {
                 snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,%.2f\n", real.x - ideal.x, real.y - ideal.y,
                          RAD2DEG(wrap_pi(P.th - pp.th)));
-                vision_emit(line);
+                sim_vision_feed(line);
                 return;
             }
         }
-        vision_emit("$RING,0,0,0\n");
+        sim_vision_feed("$RING,0,0,0\n");
     }
 }
 
@@ -485,7 +627,7 @@ static void rec_frame(void)
     raw_to_q((int)lroundf(st[1].pos), YAW_ZERO_RAW, YAW_DIR, &f->q[0]);
     raw_to_q((int)lroundf(st[2].pos), SHOULDER_ZERO_RAW, SHOULDER_DIR, &f->q[1]);
     raw_to_q((int)lroundf(st[3].pos), ELBOW_ZERO_RAW, ELBOW_DIR, &f->q[2]);
-    float g = (sc[1].pos - (float)GRIP_RAW_EMPTY_CLOSED) / (float)(GRIP_RAW_OPEN - GRIP_RAW_EMPTY_CLOSED);
+    float g = (sc[SIM_GRIP].pos - (float)GRIP_RAW_CLOSE) / (float)(GRIP_RAW_OPEN - GRIP_RAW_CLOSE);
     f->g = g < 0 ? 0 : g > 1 ? 1 : g;
     for (int i = 0; i < 6; i++) {
         float x = 0, y = 0, z = 0;
@@ -690,6 +832,7 @@ void sim_step_1ms(void)
 
     /* 舵机 */
     for (int i = 1; i <= 3; i++) {               /* 梯形速度：按 ARM_ACC 加速、提前减速 */
+        if (!st[i].torque || arm_fault_at(SIM_ARM_STALL, (uint8_t)i)) { st[i].vel = 0; continue; }
         float vmax = st[i].speed > 0 ? (float)st[i].speed : 3000.0f, acc = (float)ARM_ACC * 100.0f;
         float d = (float)st[i].goal - st[i].pos;
         float vstop = sqrtf(2.0f * acc * fabsf(d));
@@ -700,7 +843,17 @@ void sim_step_1ms(void)
         if (fabsf(d) <= fabsf(step) || fabsf(d) < 0.5f) { st[i].pos = (float)st[i].goal; st[i].vel = 0; }
         else st[i].pos += step;
     }
-    { float d = (float)sc[1].goal - sc[1].pos, step = 1500.0f * dt; sc[1].pos += fabsf(d) <= step ? d : copysignf(step, d); }
+    for (int i = 0; i < 2; i++) {
+        if (!sc[i].torque || arm_fault_at(SIM_ARM_STALL, i == SIM_GRIP ? SERVO_ID_GRIP : SERVO_ID_PITCH)) continue;
+        float d = (float)sc[i].goal - sc[i].pos;
+        float step = (sc[i].speed > 0 ? (float)sc[i].speed : 1500.0f) * dt;
+        sc[i].pos += fabsf(d) <= step ? d : copysignf(step, d);
+    }
+    if (s_arm_fault == SIM_ARM_STOP && s_t >= s_arm_fault_at) {
+        static const uint8_t cmd[] = "stop\r";
+        q_put(PORT_UART_LOG, cmd, sizeof cmd - 1);
+        s_arm_fault = SIM_ARM_NORMAL;
+    }
 
     /* 转盘：匀速转，物料转到取料点（正对场地，角度 -90°）时停 2.5s */
     if (tt_stop_left > 0) {

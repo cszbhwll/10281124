@@ -15,6 +15,8 @@
 #include "chassis.h"
 #include "motor_drv.h"
 #include "arm.h"
+#include "bus_servo.h"
+#include "console.h"
 #include "vision.h"
 #include "display.h"
 #include "mission.h"
@@ -135,8 +137,623 @@ static int obs_stats(int N)
     return 0;
 }
 
+static bool cycle_pose(vec3_t xyz, int pitch, arm_cycle_pose_t *pose)
+{
+    static const int zero[] = { YAW_ZERO_RAW, SHOULDER_ZERO_RAW, ELBOW_ZERO_RAW };
+    static const int dir[] = { YAW_DIR, SHOULDER_DIR, ELBOW_DIR };
+    float q[3];
+    if (!arm_ik(xyz, q)) return false;
+    for (int i = 0; i < 3; i++) pose->raw[i] = zero[i] + (int)lroundf(q[i] * dir[i] * ST_COUNTS_PER_RAD);
+    pose->raw[3] = pitch;
+    return true;
+}
+
+static bool cycle_at_pose(const arm_cycle_pose_t *pose, int grip)
+{
+    const servo_t servo[] = {
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_YAW },
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_SHOULDER },
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_ELBOW },
+        { PORT_UART_PITCH, SERVO_SCS, SERVO_ID_PITCH },
+        { PORT_UART_GRIP, SERVO_SCS, SERVO_ID_GRIP },
+    };
+    for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
+        int target = i < ARM_CYCLE_AXES ? pose->raw[i] : grip;
+        servo_motion_t s;
+        if (servo_read_motion(&servo[i], &s) != 0 || s.pos != target || s.moving) return false;
+    }
+    return true;
+}
+
+static bool cycle_at_end(const arm_cycle_plan_t *p)
+{
+    return cycle_at_pose(&p->place_above, p->grip_open);
+}
+
+static unsigned run_arm_transfer_tests(void)
+{
+    arm_cycle_plan_t plan = {
+        /* 固定长距离回转场景，基于 11-20 示教；测试范围不用于实车。 */
+        .pick_above = { {3791, 1719, 2203, 838} }, .pick = { {3791, 1299, 1942, 705} },
+        .place_above = { {1642, 2960, 2857, 904} }, .place = { {1642, 2771, 2858, 908} },
+        .transfer_joint = {3191, 2859, 915},
+        .pick_retract_via = { {3771, 2011, 2279, 838} }, /* 略微偏角，便于用实际写入轨迹验证经过此点 */
+        .min = { 0, 0, 0, 20, 20 }, .max = { 4095, 4095, 4095, 1003, 1003 },
+        .grip_open = 750, .grip_dry_close = 800
+    };
+    const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    unsigned failed = 0;
+    for (int i = 0; i < 4; i++) {
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        sim_arm_fixture(&plan, false);
+        arm_cycle_plan_t p = plan;
+        p.use_retracted_transfer = i != 0;
+        p.use_pick_retract_via = i >= 2;
+        if (i == 1) p.transfer_joint[2] = 1022; /* 超出腕部许可行程 */
+        if (i == 2) p.pick_retract_via.raw[0] = 3000; /* 收臂过渡不得在另一侧 */
+        arm_cycle_result_t result = arm_cycle_run(&p, true);
+        if (i != 3) {
+            static const char *const name[] = {
+                "large direct turn blocked", "invalid retract pose blocked", "off-side retract waypoint blocked"
+            };
+            bool pass = result == ARM_CYCLE_BAD_PLAN && sim_arm_write_count() == 0;
+            printf("%s %s\n", pass ? "PASS" : "FAIL", name[i]);
+            if (!pass) failed++;
+            continue;
+        }
+        unsigned sweeps = 0;
+        bool pass = result == ARM_CYCLE_OK && cycle_at_end(&p);
+        bool saw_via = false;
+        int last = p.pick_above.raw[0], to;
+        arm_cycle_pose_t before;
+        for (unsigned j = 0; sim_arm_yaw_command(j, &to, &before); j++) {
+            if (abs(to - before.raw[0]) <= ARM_CYCLE_PICK_VIA_YAW_MAX) {
+                if (to == p.pick_above.raw[0] && abs(before.raw[0] - p.pick_retract_via.raw[0]) <= 8) {
+                    saw_via = true;
+                    for (int k = 1; k < ARM_CYCLE_AXES; k++)
+                        pass &= abs(before.raw[k] - p.pick_retract_via.raw[k]) <= 8;
+                }
+                continue;
+            }
+            pass &= abs(before.raw[0] - last) <= 8 && to < last && last - to <= ARM_CYCLE_YAW_SEGMENT_MAX;
+            for (int k = 1; k < ARM_CYCLE_AXES; k++)
+                pass &= abs(before.raw[k] - p.transfer_joint[k - 1]) <= 8;
+            last = to;
+            sweeps++;
+        }
+        pass &= saw_via && sweeps == 3 && last == p.place_above.raw[0];
+        printf("%s retract-then-turn route (%u yaw segments)\n", pass ? "PASS" : "FAIL", sweeps);
+        if (!pass) failed++;
+    }
+    return failed;
+}
+
+static int run_arm_demo_tests(bool verbose)
+{
+    const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+    arm_cycle_plan_t start = plan;
+    start.pick_above = plan.pick;
+    start.pick_above.raw[1] -= 1; /* 复现当前低位读数在允许误差内的情形 */
+    start.pick_above.raw[2] += 1;
+    start.pick_above.raw[3] += 1;
+    start.grip_open = GRIP_RAW_CLOSE_TRIAL_MAX + 1; /* 台架空载在上沿偶尔多读 1 格 */
+    const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231", .verbose = verbose };
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&start, false);
+    sim_arm_grip_bias(31, 15); /* 复现实机分段开合的末段反馈 765→796、885→870。 */
+    arm_cycle_result_t result = arm_cycle_demo_run(&plan);
+    bool pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796) &&
+                sim_arm_first_grip_move() == GRIP_RAW_CLOSE_TRIAL_MAX - ARM_CYCLE_DEMO_GRIP_STEP_MAX;
+    int left = 0, right = 0, target, rolling = 0;
+    int previous_target = plan.pick_above.raw[0];
+    arm_cycle_pose_t before;
+    for (unsigned i = 0; sim_arm_yaw_command(i, &target, &before); i++) {
+        int delta = target - before.raw[0];
+        if (abs(delta) <= ARM_CYCLE_PICK_VIA_YAW_MAX) continue;
+        pass &= abs(delta) <= ARM_CYCLE_YAW_COMMAND_SPAN + 8;
+        for (int j = 1; j < ARM_CYCLE_AXES; j++)
+            pass &= abs(before.raw[j] - plan.transfer_joint[j - 1]) <= 8;
+        if ((target == plan.place_above.raw[0] || target == plan.pick_above.raw[0]) &&
+            abs(before.raw[0] - previous_target) > 8)
+            rolling++;
+        if (delta < 0) left++; else right++;
+        previous_target = target;
+    }
+    pass &= left == 2 && right == 2 && rolling == 2;
+    printf("%s continuous tabletop demo (yaw writes %d out / %d back, %d retargeted in motion, result=%d)\n",
+           pass ? "PASS" : "FAIL", left, right, rolling, (int)result);
+    unsigned failed = pass ? 0 : 1;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.grip_open = 798;
+    sim_arm_fixture(&start, false);
+    sim_arm_grip_bias(31, 15);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796) &&
+           sim_arm_first_grip_move() == plan.grip_dry_close;
+    printf("%s fast tabletop demo skips opening at 798 and closes with one target\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+    unsigned normal_writes = sim_arm_write_count();
+    const servo_t grip = { PORT_UART_GRIP, SERVO_SCS, SERVO_ID_GRIP };
+    const servo_t shoulder = { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_SHOULDER };
+    uint8_t gr = 1, sh = 0;
+    pass = servo_read_byte(&grip, SREG_TORQUE, &gr) == 0 && servo_read_byte(&shoulder, SREG_TORQUE, &sh) == 0 &&
+           gr == 0 && sh == 1;
+    printf("%s tabletop demo releases gripper but keeps arm supported\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    for (unsigned i = 0; i < 3; i++) {
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        start = plan;
+        start.grip_open = 807;
+        sim_arm_fixture(&start, false);
+        sim_arm_grip_bias(i == 1 ? 34 : 31, i == 2 ? 36 : 15);
+        result = arm_cycle_demo_run(&plan);
+        if (i == 0) {
+            pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796);
+        } else {
+            pass = result == ARM_CYCLE_RECOVERED_HOME &&
+                   cycle_at_pose(&plan.pick_above, i == 1 ? 799 : 849);
+        }
+        printf("%s tabletop feedback case %u (result=%d)\n", pass ? "PASS" : "FAIL", i, (int)result);
+        if (!pass) failed++;
+    }
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    sim_arm_fault_window(SIM_ARM_OVERLOAD, SERVO_ID_GRIP, 2000, 2100);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open) &&
+           sim_arm_write_count() > normal_writes + ARM_CYCLE_SERVOS;
+    printf("%s tabletop demo recovers from transient gripper overload and finishes\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above = (arm_cycle_pose_t){ {2717, 3191, 2859, 915} };
+    sim_arm_fixture(&start, false);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    printf("%s tabletop demo starts from a known interrupted transfer\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above = (arm_cycle_pose_t){ {3791, 1669, 2158, 819} };
+    start.grip_open = 875;
+    sim_arm_fixture(&start, false);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    printf("%s tabletop demo starts from real interrupted lift pose\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above.raw[0] = 2717; /* 伸臂状态没有示教过这段底座角度。 */
+    sim_arm_fixture(&start, false);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_BAD_START && sim_arm_write_count() == 0;
+    printf("%s tabletop demo refuses unknown start without writes\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above = plan.place_above;
+    start.pick_above.raw[0] += 2;
+    start.pick_above.raw[1] += 4;
+    start.pick_above.raw[3] += 6;  /* 实机中止后处于放料上方，腕部差6格 */
+    start.grip_open = 799;
+    sim_arm_fixture(&start, false);
+    sim_arm_pitch_bias_at(plan.place_above.raw[3], 10);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    printf("%s tabletop demo recovers from taught place above with wrist lag (result=%d)\n",
+           pass ? "PASS" : "FAIL", (int)result);
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    arm_cycle_plan_t lag_plan = plan;
+    lag_plan.place_above.raw[3] -= 10; /* 要求实际移动腕部，才能注入持续的跟踪偏差。 */
+    sim_arm_pitch_bias_at(lag_plan.place_above.raw[3], 17);
+    result = arm_cycle_demo_run(&lag_plan);
+    pass = result == ARM_CYCLE_RECOVERED_HOME && cycle_at_pose(&plan.pick_above, plan.grip_dry_close);
+    printf("%s tabletop demo returns home when place extension misses repeatedly (result=%d)\n",
+           pass ? "PASS" : "FAIL", (int)result);
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above = (arm_cycle_pose_t){ {1643, 3117, 2858, 914} };
+    start.grip_open = 876;
+    sim_arm_fixture(&start, false);
+    sim_arm_fault_window(SIM_ARM_HOT, SERVO_ID_SHOULDER, 0, 600);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    printf("%s tabletop demo waits for shoulder cooling and recovers from place-side pause (result=%d)\n",
+           pass ? "PASS" : "FAIL", (int)result);
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&start, false);
+    sim_arm_fault(SIM_ARM_TEMP_SPIKE, SERVO_ID_YAW, 0);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    printf("%s tabletop demo verifies a temperature spike before stopping (result=%d)\n",
+           pass ? "PASS" : "FAIL", (int)result);
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    sim_arm_grip_temperature(50);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_GRIP_HOT && sim_arm_write_count() == 0;
+    printf("%s tabletop demo refuses hot gripper without writes\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    for (unsigned i = 0; i < 5; i++) {
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        start = plan;
+        start.grip_open = 772;
+        if (i == 1) start.pick_above = plan.pick;
+        if (i == 2) start.pick_above = plan.place_above;
+        if (i >= 3) start.pick_above = (arm_cycle_pose_t){ {3791, 3697, 2204, i == 3 ? 1007 : 1015} };
+        sim_arm_fixture(&start, false);
+        result = arm_cycle_demo_home(&plan);
+        gr = 1;
+        pass = servo_read_byte(&grip, SREG_TORQUE, &gr) == 0 && gr == 0;
+        if (i == 3) {
+            const servo_t wrist = { PORT_UART_PITCH, SERVO_SCS, SERVO_ID_PITCH };
+            uint8_t power = 0;
+            pass &= result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 772) &&
+                    sim_arm_write_count() > 3 &&
+                    servo_read_byte(&wrist, SREG_TORQUE, &power) == 0 && power == 1;
+        } else if (i == 4) pass &= result == ARM_CYCLE_LIMIT && sim_arm_write_count() == 0;
+        else pass &= result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 772) &&
+                     ((sim_arm_write_count() == 0) == (i == 0));
+        if (i == 2)
+            pass &= sim_arm_yaw_command(1, &target, &before) && target == plan.pick_above.raw[0] &&
+                    !sim_arm_yaw_command(2, &target, &before);
+        static const char *const label[] = {
+            "already home, no writes", "lift from pick only", "return from place above only",
+            "wrist backs off and homes from the clear pose", "reject wider wrist limit overrun"
+        };
+        printf("%s boot home: %s\n", pass ? "PASS" : "FAIL", label[i]);
+        if (!pass) failed++;
+    }
+    const arm_cycle_pose_t from[] = {
+        { {3791, 1509, 2073, 772} }, /* 取料下探中途 */
+        { {3791, 2601, 2569, 877} }, /* 取料侧收臂中途 */
+        { {2717, 3191, 2859, 915} }, /* 大角度回转中途 */
+        { {1642, 2850, 2858, 906} }, /* 放料下探中途 */
+        { {2717, 2601, 2569, 877} }, /* 各轴各自合法，但这个组合不在路线里 */
+        { {3790, 3697, 2204, 995} }  /* 此时的实机位置 */
+    };
+    for (unsigned i = 0; i < sizeof from / sizeof from[0]; i++) {
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        start = plan;
+        start.pick_above = from[i];
+        start.grip_open = 772;
+        sim_arm_fixture(&start, false);
+        result = arm_cycle_demo_home(&plan);
+        if (i != 4)
+            pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 772);
+        else
+            pass = result == ARM_CYCLE_BAD_START && sim_arm_write_count() == 0;
+        printf("%s boot home interruption case %u (result=%d)\n", pass ? "PASS" : "FAIL", i, (int)result);
+        if (!pass) failed++;
+    }
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    start = plan;
+    start.pick_above = (arm_cycle_pose_t){ {2790, 2100, 2480, 760} };
+    start.grip_open = 772;
+    sim_arm_fixture(&start, false);
+    result = arm_cycle_home_key(&plan);
+    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 772);
+    printf("%s explicit home from a new valid pose (result=%d)\n", pass ? "PASS" : "FAIL", (int)result);
+    if (!pass) failed++;
+    return (int)failed;
+}
+
+static int run_manual_move_tests(void)
+{
+    const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+    const arm_cycle_pose_t end = { { 199, 1749, 2180, 800 } };
+    const int ids[] = { SERVO_ID_YAW, SERVO_ID_SHOULDER, SERVO_ID_ELBOW, SERVO_ID_PITCH, SERVO_ID_GRIP };
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    bool pass = true;
+    for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
+        int desired = i < ARM_CYCLE_AXES ? end.raw[i] : 850;
+        int actual;
+        pass &= arm_manual_move((uint8_t)ids[i], desired, &actual) == ARM_CYCLE_OK && actual == desired;
+    }
+    pass &= cycle_at_pose(&end, 850);
+    int writes = 0, target;
+    arm_cycle_pose_t before;
+    while (sim_arm_yaw_command((unsigned)writes, &target, &before)) {
+        pass &= abs(target - before.raw[0]) <= ARM_CYCLE_YAW_COMMAND_SPAN + 2;
+        writes++;
+    }
+    pass &= writes >= 2 && writes <= 4;
+    printf("%s continuous manual targets for all five servos (%d yaw writes)\n", pass ? "PASS" : "FAIL", writes);
+    int failed = pass ? 0 : 1;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    int actual;
+    pass = arm_manual_move(SERVO_ID_PITCH, 1004, &actual) == ARM_CYCLE_LIMIT && sim_arm_write_count() == 0;
+    printf("%s manual move declines a target past the physical servo limit\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_arm_fault(SIM_ARM_STOP, 0, 160);
+    pass = arm_manual_move(SERVO_ID_YAW, end.raw[0], &actual) == ARM_CYCLE_STOPPED &&
+           actual > end.raw[0] && actual < plan.pick_above.raw[0];
+    pass &= sim_arm_yaw_command(1, &target, &before) && target == actual &&
+            !sim_arm_yaw_command(2, &target, &before);
+    printf("%s stopping a continuous manual move holds at the measured position\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+    return failed;
+}
+
+static int run_arm_cycle_tests(void)
+{
+    /* 仅测试程序，姿态由旧模型构造；绝不写入实机标定参数。 */
+    arm_cycle_plan_t p = {
+        .min = { 0, 0, 0, 20, 20 }, .max = { 4095, 4095, 4095, 1003, 1003 },
+        .grip_open = GRIP_RAW_OPEN, .grip_dry_close = 800, .grip_loaded_close = GRIP_RAW_CLOSE,
+        .grip_contact_min = GRIP_RAW_CLOSE - 45, .grip_contact_max = GRIP_RAW_CLOSE - 35
+    };
+    if (!cycle_pose((vec3_t){220, -10, 125}, 600, &p.pick_above) ||
+        !cycle_pose((vec3_t){220, -10, MAT_GRIP_FROM_BASE_MM}, 630, &p.pick) ||
+        !cycle_pose((vec3_t){200, 85, 125}, 575, &p.place_above) ||
+        !cycle_pose((vec3_t){200, 85, MAT_GRIP_FROM_BASE_MM}, 605, &p.place)) {
+        puts("FAIL arm-cycle: fixture poses outside simulated workspace");
+        return 1;
+    }
+    const struct {
+        const char *name;
+        sim_arm_fault_t fault;
+        uint8_t id;
+        uint32_t at;
+        arm_cycle_result_t expected;
+    } cases[] = {
+        { "dry",            SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_OK },
+        { "loaded",         SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_OK },
+        { "no object",      SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_NO_CONTACT },
+        { "offline before", SIM_ARM_OFFLINE, SERVO_ID_PITCH, 0, ARM_CYCLE_IO },
+        { "offline during", SIM_ARM_OFFLINE, SERVO_ID_PITCH, 120, ARM_CYCLE_IO },
+        { "stalled pitch",  SIM_ARM_STALL, SERVO_ID_PITCH, 0, ARM_CYCLE_TIMEOUT },
+        { "serial stop",    SIM_ARM_STOP, 0, 120, ARM_CYCLE_STOPPED },
+        { "wrong start",    SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_BAD_START },
+        { "bad waypoint",   SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_BAD_PLAN },
+        { "SC travel limit",SIM_ARM_NORMAL, 0, 0, ARM_CYCLE_LIMIT },
+        { "grip overload",  SIM_ARM_OVERLOAD, SERVO_ID_GRIP, 1700, ARM_CYCLE_GRIP_LOAD },
+    };
+    unsigned failed = 0;
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        const sim_cfg_t c = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+        bool dry = i == 0, material = i != 0 && i != 2;
+        sim_init(&c);
+        sys_init();
+        sys_set_abort(false);  /* sys_init 不清除上一场已触发的停止状态 */
+        sim_arm_fixture(&p, material);
+        sim_arm_fault(cases[i].fault, cases[i].id, cases[i].at);
+        arm_cycle_plan_t plan = p;
+        if (i == 7) plan.pick_above.raw[3] += 20;
+        if (i == 8) plan.place.raw[3] = GROUND_TEACH_PITCH_RAW;
+        if (i == 9) plan.max[3] = 1023;
+
+        arm_cycle_result_t actual = arm_cycle_run(&plan, dry);
+        bool placed = sim_arm_placed(&p.place);
+        bool pass = actual == cases[i].expected && placed == (i == 1);
+        if (cases[i].expected == ARM_CYCLE_OK) pass &= cycle_at_end(&p);
+        if (i == 3 || (i >= 7 && i <= 9)) pass &= sim_arm_write_count() == 0;
+        if (!pass) failed++;
+        printf("%s %-15s result=%d elapsed=%ums writes=%u placed=%d\n",
+               pass ? "PASS" : "FAIL", cases[i].name, (int)actual, (unsigned)sim_time_ms(),
+               sim_arm_write_count(), (int)placed);
+    }
+    failed += run_arm_transfer_tests();
+    failed += (unsigned)run_arm_demo_tests(false);
+    failed += (unsigned)run_manual_move_tests();
+    printf("arm-cycle: %u failed\n", failed);
+    return failed ? 1 : 0;
+}
+
+static int run_vision_link_tests(void)
+{
+    const struct {
+        const char *name, *wire;
+        unsigned age;
+        bool previous, mode_reset;
+        tt_pick_result_t expected;
+        int x, y;
+    } cases[] = {
+        { "no frame",       "", 0, false, false, TT_PICK_NO_FRAME, 0, 0 },
+        { "center",         "$TT,1,1,0,0\n", 0, false, false, TT_PICK_READY, 197, -45 },
+        { "left 20 mm",     "$TT,1,1,0,20\r\n", 300, false, false, TT_PICK_READY, 197, -25 },
+        { "right 20 mm",    "$TT,1,1,0,-20\n", 0, false, false, TT_PICK_READY, 197, -65 },
+        { "forward 20 mm",  "$TT,1,1,20,0\n", 0, false, false, TT_PICK_READY, 217, -45 },
+        { "camera checksum","$TT,1,1,0,0*00\n", 0, false, false, TT_PICK_READY, 197, -45 },
+        { "no object",      "$TT,0,0,0,0\n", 0, true, false, TT_PICK_NO_TARGET, 0, 0 },
+        { "moving",         "$TT,1,0,0,0\n", 0, true, false, TT_PICK_UNSTABLE, 0, 0 },
+        { "wrong color",    "$TT,2,1,0,0\n", 0, true, false, TT_PICK_WRONG_COLOR, 0, 0 },
+        { "stale",          "$TT,1,1,0,0\n", 301, false, false, TT_PICK_STALE, 0, 0 },
+        { "bad numeric",    "$TT,1,1,left,0\n", 0, true, false, TT_PICK_BAD_FRAME, 0, 0 },
+        { "nonfinite",      "$TT,1,1,nan,0\n", 0, true, false, TT_PICK_BAD_FRAME, 0, 0 },
+        { "missing field",  "$TT,1,1,,0\n", 0, true, false, TT_PICK_BAD_FRAME, 0, 0 },
+        { "bad checksum",   "$TT,1,1,0,0*01\n", 0, true, false, TT_PICK_BAD_FRAME, 0, 0 },
+        { "oversize",       "$TT,1,1,01234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890$TT,1,1,0,0\n",
+          0, true, false, TT_PICK_BAD_FRAME, 0, 0 },
+        { "offset limit",   "$TT,1,1,60,60\n", 0, false, false, TT_PICK_OFFSET_LIMIT, 0, 0 },
+        { "unreachable",    "$TT,1,1,0,-70\n", 0, false, false, TT_PICK_UNREACHABLE, 0, 0 },
+        { "mode reset",     "$TT,1,1,0,0\n", 0, true, true, TT_PICK_NO_FRAME, 0, 0 },
+    };
+    const sim_cfg_t c = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    unsigned failed = 0;
+    for (unsigned i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+        sim_init(&c);
+        sys_init();
+        sys_set_abort(false);
+        vision_init();
+        vision_set_mode(VMODE_TURNTABLE);
+        if (cases[i].previous) {
+            sim_vision_feed("$TT,1,1,0,0\n");
+            vision_poll();
+        }
+        sim_vision_feed(cases[i].wire);
+        if (cases[i].mode_reset) vision_set_mode(VMODE_TURNTABLE);
+        vision_poll();
+        /* 推进模拟时钟，不从场景自动取得新的串口帧。 */
+        for (unsigned ms = 0; ms < cases[i].age; ms++) sim_step_1ms();
+        tt_pick_plan_t p;
+        tt_pick_result_t actual = mission_plan_turntable_pick(1, &p);
+        bool pass = actual == cases[i].expected && sim_arm_write_count() == 0;
+        if (actual == TT_PICK_READY) {
+            pass &= fabsf(p.base.x - cases[i].x) < 0.05f &&
+                    fabsf(p.base.y - cases[i].y) < 0.05f &&
+                    fabsf(p.base.z - TURNTABLE_TOP_Z_MM) < 0.05f;
+            printf("%s %-16s target=(%.0f,%.0f,%.0f) mm\n",
+                   pass ? "PASS" : "FAIL", cases[i].name, p.base.x, p.base.y, p.base.z);
+        } else {
+            pass &= p.base.x == 0.0f && p.base.y == 0.0f && p.base.z == 0.0f;
+            printf("%s %-16s blocked (code=%d expected=%d)\n",
+                   pass ? "PASS" : "FAIL", cases[i].name, (int)actual, (int)cases[i].expected);
+        }
+        if (!pass) failed++;
+    }
+    printf("vision-link: %u/%u passed\n", (unsigned)(sizeof cases / sizeof cases[0]) - failed,
+           (unsigned)(sizeof cases / sizeof cases[0]));
+    return failed ? 1 : 0;
+}
+
+#if SERVO_TEST_MODE
+static int run_arm_button_tests(void)
+{
+    const arm_cycle_plan_t p = arm_cycle_configured_plan(true);
+    const sim_cfg_t c = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    unsigned failed = 0;
+
+    sim_init(&c);
+    sim_keys_reset();
+    sim_key_down_between(PORT_KEY_START, 0, 80);      /* 上电时按住 */
+    sim_key_down_between(PORT_KEY_START, 125, 240);   /* 一次点按 */
+    sim_key_down_between(PORT_KEY_START, 320, 60000); /* 演示中又按住 */
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&p, false);
+    sys_wait_ms(55);
+    console_poll_arm_buttons();
+    bool pass = sim_arm_write_count() == 0;
+    printf("%s KEY0 held at boot stays idle\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+    sys_wait_ms(120);
+    console_poll_arm_buttons();
+    unsigned writes = sim_arm_write_count();
+    pass = writes > 0 && cycle_at_pose(&p.pick_above, p.grip_open);
+    printf("%s new KEY0 press runs full demo\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+    sys_wait_ms(50);
+    console_poll_arm_buttons();
+    pass = writes > 0 && sim_arm_write_count() == writes;
+    printf("%s KEY0 held during demo does not queue a second run\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&c);
+    sim_keys_reset();
+    sim_key_down_between(PORT_KEY_START, 10, 110);
+    sim_key_down_between(PORT_KEY_AUX, 420, 550);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&p, false);
+    sys_wait_ms(55);
+    console_poll_arm_buttons();
+    pass = sys_aborted() && sim_arm_write_count() > 0 && sys_now() < 700 &&
+           !cycle_at_pose(&p.pick_above, p.grip_open);
+    printf("%s KEY2 interrupts a moving demo\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&c);
+    sim_keys_reset();
+    sim_key_down_between(PORT_KEY_START, 10, 110);
+    sim_key_down_between(PORT_KEY_AUX, 0, 150);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&p, false);
+    sys_wait_ms(55);
+    console_poll_arm_buttons();
+    sys_wait_ms(150);
+    console_poll_arm_buttons();
+    pass = sim_arm_write_count() == 0;
+    printf("%s KEY2 held inhibits KEY0 and releasing it does not start\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&c);
+    sim_keys_reset();
+    sim_key_down_between(PORT_KEY_ZONE, 10, 110);
+    sys_init();
+    sys_set_abort(false);
+    arm_cycle_plan_t off_route = p;
+    off_route.pick_above = (arm_cycle_pose_t){ {2790, 2100, 2480, 760} };
+    off_route.grip_open = 772;
+    sim_arm_fixture(&off_route, false);
+    sys_wait_ms(55);
+    console_poll_arm_buttons();
+    pass = sim_arm_write_count() > 0 && cycle_at_pose(&p.pick_above, 772);
+    printf("%s KEY1 homes off-route without running a pick cycle\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+    sim_keys_reset();
+    return failed ? 1 : 0;
+}
+#endif
+
 static int sim_main_body(int argc, char **argv)
 {
+#if SERVO_TEST_MODE
+    if (argc > 1 && strcmp(argv[1], "--arm-buttons") == 0) return run_arm_button_tests();
+#endif
+    if (argc > 1 && strcmp(argv[1], "--arm-demo") == 0) return run_arm_demo_tests(true) ? 1 : 0;
+    if (argc > 1 && strcmp(argv[1], "--arm-cycle") == 0) return run_arm_cycle_tests();
+    if (argc > 1 && strcmp(argv[1], "--vision-link") == 0) return run_vision_link_tests();
     int rc;
     if (argc > 2 && strcmp(argv[1], "--obs") == 0) return obs_stats(atoi(argv[2]));
     if (argc > 1 && strcmp(argv[1], "--batch") == 0) {

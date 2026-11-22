@@ -16,13 +16,17 @@ if errorlevel 1 goto no_gcc
 set SRC=..\Core\Src\imu_mpu6050.c ..\Core\Src\sys.c ..\Core\Src\field.c ..\Core\Src\motor_drv.c ..\Core\Src\chassis.c ..\Core\Src\nav.c ..\Core\Src\bus_servo.c ..\Core\Src\arm.c ..\Core\Src\vision.c ..\Core\Src\display.c ..\Core\Src\task_code.c ..\Core\Src\mission.c ..\Core\Src\console.c ..\Core\Src\obstacle.c ..\Core\Src\tof_vl53l0x.c world.c port_sim.c sim_main.c
 echo 正在编译（用的是 ..\Core\Src 里的最新代码）……
 if not exist build mkdir build
+if /i "%MODE%"=="arm-cycle" goto compile
+if /i "%MODE%"=="arm-demo" goto compile
+if /i "%MODE%"=="vision-link" goto compile
 rem 先关掉还开着的旧仿真窗口（它会占用 sim.exe，导致新程序写不进去）
 taskkill /f /im sim.exe >nul 2>nul
 rem 每次编译用一个新文件名，旧文件即使被占用也不影响；能删的旧文件顺手删掉
 del /q build\*.exe >nul 2>nul
+:compile
 set OUT=build\sim_%RANDOM%%RANDOM%.exe
 rem 编译器的输出先存进 build\gcc_output.txt（每个文件只报第一处错误，免得刷屏把真正的错误顶上去）
-gcc -std=c99 -O2 -Wall -Wno-unused-parameter -fmax-errors=1 -D_DEFAULT_SOURCE -DUSE_MPU6050=0 -DSIM_HAS_IMU -DSIM_HAS_TOF -I..\Core\Inc -I. -o %OUT% %SRC% -lm -lshell32 > build\gcc_output.txt 2>&1
+gcc -std=c99 -O2 -Wall -Wno-unused-parameter -fmax-errors=1 -D_DEFAULT_SOURCE -DSERVO_TEST_MODE=0 -DUSE_MPU6050=0 -DSIM_HAS_IMU -DSIM_HAS_TOF -I..\Core\Inc -I. -o %OUT% %SRC% -lm -lshell32 > build\gcc_output.txt 2>&1
 if errorlevel 1 goto build_fail
 set LOGSIZE=0
 for %%A in ("build\gcc_output.txt") do set LOGSIZE=%%~zA
@@ -33,6 +37,9 @@ echo ------------------------------------------------------------
 call :show_file build\gcc_output.txt
 echo ------------------------------------------------------------
 :build_ok
+if /i "%MODE%"=="arm-cycle" goto run_arm_cycle
+if /i "%MODE%"=="arm-demo" goto run_arm_demo
+if /i "%MODE%"=="vision-link" goto run_vision_link
 echo 编译成功，开始仿真。
 rem 顺便更新外面的 sim.exe（本机编译的文件，不会再弹"已保护你的电脑"）
 copy /y %OUT% sim.exe >nul 2>nul
@@ -40,6 +47,18 @@ if /i "%MODE%"=="batch" goto run_batch
 echo.
 %OUT% --from-bat
 exit /b 0
+
+:run_arm_cycle
+%OUT% --arm-cycle
+exit /b %ERRORLEVEL%
+
+:run_arm_demo
+%OUT% --arm-demo
+exit /b %ERRORLEVEL%
+
+:run_vision_link
+%OUT% --vision-link
+exit /b %ERRORLEVEL%
 
 :run_batch
 echo.

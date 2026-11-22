@@ -20,6 +20,7 @@ uint32_t sys_now(void);                  /* 毫秒时间 */
 
 /* 按键（已消抖），按下的那一刻返回 true 一次 */
 bool     sys_key_pressed(int key);
+void     sys_key_resync(int key);       /* 清除积压事件，以当前物理状态重新开始消抖 */
 
 /* 比赛计时：开始后经过的毫秒数 */
 void     sys_match_start(void);

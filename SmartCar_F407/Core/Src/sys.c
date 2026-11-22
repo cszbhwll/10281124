@@ -30,6 +30,10 @@ void sys_init(void)
 {
     s_last_ctrl = port_millis();
     s_last_key  = s_last_ctrl;
+#if SERVO_TEST_MODE
+    /* 开机按住 KEY0 不算启动，须先松开再按。 */
+    for (int k = 0; k < PORT_KEY_COUNT; k++) sys_key_resync(k);
+#endif
 }
 
 uint32_t sys_now(void) { return port_millis(); }
@@ -75,6 +79,14 @@ void sys_poll(void)
     if ((uint32_t)(now - s_last_key) >= 10) {
         s_last_key = now;
         scan_keys();
+#if SERVO_TEST_MODE
+        if (sys_key_pressed(PORT_KEY_AUX)) {
+            sys_set_abort(true);
+            sys_key_resync(PORT_KEY_START);
+            sys_key_resync(PORT_KEY_ZONE);
+            LOG("KEY2：停止请求");
+        }
+#endif
     }
 
     /* 3) 摄像头数据、串口命令、屏幕刷新 */
@@ -100,6 +112,14 @@ bool sys_key_pressed(int key)
     return e;
 }
 
+void sys_key_resync(int key)
+{
+    if (key < 0 || key >= PORT_KEY_COUNT) return;
+    s_key_event[key] = false;
+    s_key_cnt[key] = 0;
+    s_key_state[key] = port_key_down((port_key_t)key);
+}
+
 void sys_match_start(void) { s_match_t0 = port_millis(); s_match_on = true; }
 uint32_t sys_match_elapsed(void) { return s_match_on ? (uint32_t)(port_millis() - s_match_t0) : 0; }
 bool sys_match_running(void) { return s_match_on; }
@@ -107,7 +127,9 @@ bool sys_match_running(void) { return s_match_on; }
 void sys_set_abort(bool abort)
 {
     s_abort = abort;
+#if !SERVO_TEST_MODE
     if (abort) { nav_cancel(); chassis_stop_now(); }
+#endif
 }
 bool sys_aborted(void) { return s_abort; }
 

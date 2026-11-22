@@ -6,6 +6,8 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "arm.h"
+#include "vision.h"
 
 typedef struct {
     int  start_zone;          /* 1 或 2：抽签确定的出发启停区 */
@@ -25,5 +27,20 @@ typedef struct {
 } mission_result_t;
 
 void mission_run(const mission_cfg_t *cfg, mission_result_t *res);
+
+typedef enum {
+    TT_PICK_READY, TT_PICK_NO_FRAME, TT_PICK_BAD_FRAME, TT_PICK_STALE, TT_PICK_NO_TARGET,
+    TT_PICK_UNSTABLE, TT_PICK_WRONG_COLOR, TT_PICK_OFFSET_LIMIT, TT_PICK_UNREACHABLE
+} tt_pick_result_t;
+
+typedef struct {
+    vision_tt_t sample;
+    bool has_sample;
+    vec3_t base;                 /* 车体坐标，物料底面中心，仅在返回 READY 时可用 */
+} tt_pick_plan_t;
+
+/* 使用已停车的转盘工作位。只算坐标和旧模型可达性，不向舵机或底盘发指令。 */
+tt_pick_result_t mission_plan_turntable_pick(int wanted_color, tt_pick_plan_t *plan);
+const char *mission_turntable_pick_reason(tt_pick_result_t result);
 
 #endif
