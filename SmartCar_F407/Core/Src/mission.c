@@ -102,11 +102,11 @@ static vec3_t ideal_point(pose_t ideal_pose, point_t field_pt, float z)
  */
 
 /* 开车去某个区域，同时把机械臂收回行车姿态 */
-static void drive_to_zone(pose_t target)
+static nav_result_t drive_to_zone(pose_t target)
 {
     nav_start_route(target);
     arm_home();
-    nav_wait();
+    return nav_wait();
 }
 
 /* ---------------- 1. 读二维码 ---------------- */
@@ -149,37 +149,80 @@ static bool read_qr(void)
 }
 
 /* ---------------- 2. 转盘取料 ---------------- */
+tt_pick_result_t mission_plan_turntable_pick(int wanted_color, tt_pick_plan_t *plan)
+{
+    *plan = (tt_pick_plan_t){0};
+    switch (vision_tt_status(&plan->sample, TURNTABLE_VISION_AGE_MS)) {
+    case VTT_MISSING:   return TT_PICK_NO_FRAME;
+    case VTT_BAD_FRAME: return TT_PICK_BAD_FRAME;
+    case VTT_STALE:     return TT_PICK_STALE;
+    case VTT_FRESH:     break;
+    }
+    plan->has_sample = true;
+    const vision_tt_t *s = &plan->sample;
+    if (s->color == 0) return TT_PICK_NO_TARGET;
+    if (s->color != wanted_color) return TT_PICK_WRONG_COLOR;
+    if (!s->stable) return TT_PICK_UNSTABLE;
+    if (hypotf(s->dx, s->dy) > TURNTABLE_VISION_MAX_OFFSET_MM) return TT_PICK_OFFSET_LIMIT;
+
+    vec3_t p = ideal_point(field_turntable_pose(), field_turntable_pick_point(), TURNTABLE_TOP_Z_MM);
+    p.x += s->dx;
+    p.y += s->dy;
+    if (!arm_pick_reachable(p)) return TT_PICK_UNREACHABLE;
+    plan->base = p;
+    return TT_PICK_READY;
+}
+
+const char *mission_turntable_pick_reason(tt_pick_result_t result)
+{
+    switch (result) {
+    case TT_PICK_READY:        return "模型可达";
+    case TT_PICK_NO_FRAME:     return "未收到转盘数据";
+    case TT_PICK_BAD_FRAME:    return "转盘数据格式或校验错误";
+    case TT_PICK_STALE:        return "转盘数据已过期";
+    case TT_PICK_NO_TARGET:    return "没看到物料";
+    case TT_PICK_UNSTABLE:     return "目标尚未停稳";
+    case TT_PICK_WRONG_COLOR:  return "没看到目标颜色";
+    case TT_PICK_OFFSET_LIMIT: return "目标离取料基准太远";
+    case TT_PICK_UNREACHABLE:  return "机械臂取料点或接近点不可达";
+    default:                   return "未知结果";
+    }
+}
+
 static void turntable_batch(int b)
 {
     if (!time_ok(STAGE_EST_MS)) return;
     display_set_status(b == 0 ? "B1 RAW" : "B2 RAW");
     stage(b == 0 ? "第1批 转盘取料" : "第2批 转盘取料");
+    for (int i = 0; i < 3; i++) s_have[i] = false;
+    if (drive_to_zone(field_turntable_pose()) != NAV_OK || sys_aborted()) {
+        LOG("mission: 未到转盘停车位，跳过转盘抓取");
+        return;
+    }
     vision_set_mode(VMODE_TURNTABLE);
-    drive_to_zone(field_turntable_pose());
 
     for (int i = 0; i < 3; i++) {
-        s_have[i] = false;
         int want = T.color[b][i];
-        if (!time_ok(6000)) return;
+        if (!time_ok(6000)) break;
         LOG("mission: 第%d批第%d个，等%s色转到取料点", b + 1, i + 1, color_name(want));
 
         for (int attempt = 0; attempt < 2 && !s_have[i]; attempt++) {
             /* 等目标颜色转过来并停稳 */
-            vision_tt_t tt;
-            bool seen = false;
+            tt_pick_plan_t plan;
+            tt_pick_result_t planned = TT_PICK_NO_FRAME;
             uint32_t t0 = sys_now();
             while ((uint32_t)(sys_now() - t0) < TURNTABLE_WAIT_MAX_MS) {
                 sys_poll();
-                if (sys_aborted()) return;
-                if (vision_get_tt(&tt, 300) && tt.color == want && tt.stable) { seen = true; break; }
+                if (sys_aborted()) goto done;
+                planned = mission_plan_turntable_pick(want, &plan);
+                if (planned == TT_PICK_READY) break;
             }
-            if (!seen) { LOG("mission: 等不到%s色", color_name(want)); break; }
+            if (planned != TT_PICK_READY) {
+                LOG("mission: 跳过%s色：%s", color_name(want), mission_turntable_pick_reason(planned));
+                break;
+            }
 
-            /* 取料点 = 理想取料点 + 相机测得的偏差（不依赖里程计误差） */
-            vec3_t p = ideal_point(field_turntable_pose(), field_turntable_pick_point(), TURNTABLE_TOP_Z_MM);
-            p.x += tt.dx;
-            p.y += tt.dy;
-            int r = arm_pick(p);
+            int r = arm_pick(plan.base);
             if (r == 0) {
                 R->grabs++;
                 update_counts();
@@ -190,6 +233,7 @@ static void turntable_batch(int b)
             }
         }
     }
+done:
     vision_set_mode(VMODE_IDLE);
 }
 

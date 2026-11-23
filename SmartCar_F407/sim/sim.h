@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include "geom.h"
+#include "arm.h"
 
 typedef struct {
     unsigned seed;
@@ -47,10 +48,32 @@ void  sim_obstacle_get(int i, float *x, float *y);
 int   sim_write_replay(const char *path, const char *summary, const char *result_json);     /* 二维回放页（独立 HTML） */
 int   sim_write_replay_js(const char *path, const char *summary, const char *result_json);  /* 三维回放用的数据文件 */
 
+/* 固定位置取放测试夹具；俯仰模拟位置反馈，不模拟腕部几何或碰撞。 */
+typedef enum {
+    SIM_ARM_NORMAL, SIM_ARM_OFFLINE, SIM_ARM_STALL, SIM_ARM_STOP,
+    SIM_ARM_OVERLOAD, SIM_ARM_HOT, SIM_ARM_TEMP_SPIKE
+} sim_arm_fault_t;
+void sim_arm_fixture(const arm_cycle_plan_t *plan, bool material);
+void sim_arm_fault(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms);
+void sim_arm_fault_window(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms, uint32_t until_ms);
+unsigned sim_arm_write_count(void);
+bool sim_arm_placed(const arm_cycle_pose_t *pose);
+void sim_arm_grip_bias(int opening, int closing);  /* 两个方向各自少走的格数 */
+int sim_arm_first_grip_move(void);
+void sim_arm_grip_temperature(uint8_t celsius);
+void sim_arm_pitch_bias_at(int goal, int counts);
+bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before);
+int sim_arm_grip_command_at_yaw(unsigned i);
+void sim_arm_grip_contact_at(int raw);
+void sim_arm_grip_load_on_lift(const arm_cycle_plan_t *plan, int output);
+
 /* port_sim.c 调用 */
 void  sim_i2c_write(uint8_t addr, uint8_t reg, const uint8_t *d, uint16_t n);
 int   sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n);
 void  sim_uart_tx(int ch, const uint8_t *d, uint16_t n);
 int   sim_uart_rx(int ch, uint8_t *out);
+void  sim_vision_feed(const char *wire);  /* 测试：将相机报文输入模拟串口 */
+void  sim_keys_reset(void);
+void  sim_key_down_between(int key, uint32_t first_ms, uint32_t last_ms);
 
 #endif

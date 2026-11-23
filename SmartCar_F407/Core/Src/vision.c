@@ -7,31 +7,35 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <math.h>
 
 static char     s_line[96];
 static int      s_len;
+static bool     s_discard_line;
 static char     s_qr[24];
 static uint32_t s_qr_t;
 static bool     s_qr_valid;
-static vision_tt_t   s_tt;   static bool s_tt_valid;
+static vision_tt_t   s_tt;   static vision_tt_status_t s_tt_state;
 static vision_ring_t s_ring; static bool s_ring_valid;
 static int      s_obs;  static uint32_t s_obs_t;
 static uint32_t s_last_rx;
-static vision_mode_t s_mode;
 
-void vision_init(void) { vision_clear(); s_len = 0; s_mode = VMODE_IDLE; }
+void vision_init(void) { vision_clear(); s_len = 0; s_discard_line = false; s_last_rx = 0; }
 
-void vision_clear(void) { s_qr_valid = s_tt_valid = s_ring_valid = false; s_obs = 0; }
+void vision_clear(void) { s_qr_valid = s_ring_valid = false; s_tt_state = VTT_MISSING; s_obs = 0; }
 
 uint32_t vision_last_rx_ms(void) { return s_last_rx; }
 
 void vision_set_mode(vision_mode_t m)
 {
+    /* 不用切换前留在串口缓冲区里的结果。 */
+    port_uart_flush_rx(PORT_UART_VISION);
+    vision_clear();
+    s_len = 0;
+    s_discard_line = false;
     char b[16];
     int n = snprintf(b, sizeof b, "$MODE,%d\n", (int)m);
     port_uart_write(PORT_UART_VISION, (const uint8_t *)b, (uint16_t)n);
-    s_mode = m;
-    vision_clear();
 }
 
 static int hexv(char c)
@@ -51,15 +55,29 @@ static int split(char *s, char *f[], int maxf)
     return n;
 }
 
+static bool is_tt_line(const char *line)
+{
+    return strncmp(line, "$TT", 3) == 0 && (line[3] == ',' || line[3] == '*' || line[3] == 0);
+}
+
+static bool parse_offset(const char *s, float *v)
+{
+    char *end;
+    *v = strtof(s, &end);
+    return end != s && *end == 0 && isfinite(*v);
+}
+
 static void handle_line(char *line)
 {
     if (line[0] != '$') return;
+    /* 转盘坏包不能让上一包成功数据继续被拿来抓取。 */
+    if (is_tt_line(line)) s_tt_state = VTT_BAD_FRAME;
     char *star = strchr(line, '*');
     if (star) {                                   /* 有校验就校验 */
         uint8_t x = 0;
         for (char *p = line + 1; p < star; p++) x ^= (uint8_t)*p;
         int h1 = hexv(star[1]), h2 = star[1] ? hexv(star[2]) : -1;
-        if (h1 < 0 || h2 < 0 || x != (uint8_t)(h1 * 16 + h2)) return;
+        if (h1 < 0 || h2 < 0 || star[3] != 0 || x != (uint8_t)(h1 * 16 + h2)) return;
         *star = 0;
     }
     char *f[8];
@@ -71,12 +89,13 @@ static void handle_line(char *line)
         strncpy(s_qr, f[1], sizeof s_qr - 1);
         s_qr[sizeof s_qr - 1] = 0;
         s_qr_t = now; s_qr_valid = true;
-    } else if (strcmp(f[0], "TT") == 0 && n >= 5) {
-        s_tt.color = atoi(f[1]);
-        s_tt.stable = atoi(f[2]) != 0;
-        s_tt.dx = (float)atof(f[3]);
-        s_tt.dy = (float)atof(f[4]);
-        s_tt.stamp = now; s_tt_valid = true;
+    } else if (strcmp(f[0], "TT") == 0) {
+        if (n != 5 || f[1][0] < '0' || f[1][0] > '6' || f[1][1] != 0 ||
+            (f[2][0] != '0' && f[2][0] != '1') || f[2][1] != 0) return;
+        vision_tt_t t = { .color = f[1][0] - '0', .stable = f[2][0] == '1', .stamp = now };
+        if (!parse_offset(f[3], &t.dx) || !parse_offset(f[4], &t.dy)) return;
+        s_tt = t;
+        s_tt_state = VTT_FRESH;
     } else if (strcmp(f[0], "RING") == 0 && n >= 4) {
         s_ring.found = atoi(f[1]) != 0;
         s_ring.dx = (float)atof(f[2]);
@@ -96,12 +115,16 @@ void vision_poll(void)
         if (c == '\r') continue;
         if (c == '\n') {
             s_line[s_len] = 0;
-            if (s_len > 0) handle_line(s_line);
+            if (!s_discard_line && s_len > 0) handle_line(s_line);
+            else if (s_discard_line && is_tt_line(s_line)) s_tt_state = VTT_BAD_FRAME;
             s_len = 0;
-        } else if (s_len < (int)sizeof s_line - 1) {
+            s_discard_line = false;
+        } else if (s_discard_line) {
+            continue;
+        } else if (c && s_len < (int)sizeof s_line - 1) {
             s_line[s_len++] = (char)c;
         } else {
-            s_len = 0;                           /* 太长，丢掉 */
+            s_discard_line = true;              /* 丢掉整行，不能把后半截当成新包 */
         }
     }
 }
@@ -121,9 +144,15 @@ bool vision_get_qr(char *out, int maxlen, uint32_t max_age)
 
 bool vision_get_tt(vision_tt_t *out, uint32_t max_age)
 {
-    if (!fresh(s_tt_valid, s_tt.stamp, max_age)) return false;
+    return vision_tt_status(out, max_age) == VTT_FRESH;
+}
+
+vision_tt_status_t vision_tt_status(vision_tt_t *out, uint32_t max_age)
+{
+    if (s_tt_state != VTT_FRESH) return s_tt_state;
+    if (!fresh(true, s_tt.stamp, max_age)) return VTT_STALE;
     *out = s_tt;
-    return true;
+    return VTT_FRESH;
 }
 
 bool vision_get_ring(vision_ring_t *out, uint32_t max_age)

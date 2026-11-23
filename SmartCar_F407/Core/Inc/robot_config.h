@@ -67,7 +67,7 @@
 #define NAV_KP_POS               3.0f      /* 位置比例系数：误差 1mm → 3mm/s */
 #define NAV_KP_ANG               3.5f      /* 角度比例系数 */
 
-/* ======================= 3. 机械臂（3×ST3215 + 1×SC09） ======================= */
+/* ======================= 3. 机械臂（3×ST3215 + 2×SC09） ======================= */
 /* 舵机 ID（出厂多为 1，需要先用 `sid` 命令逐个改 ID，一次只接一个舵机） */
 #define SERVO_ID_YAW             1         /* 底座回转  ST3215 */
 #define SERVO_ID_SHOULDER        2         /* 肩        ST3215 */
@@ -86,12 +86,12 @@
 #endif
 
 /* 机械臂几何（来自 10月7日动画模型，换算到车体坐标系；上车后用尺子复核） */
-#define SERVO_ID_PITCH           5         /* 新增腕部俯仰 SC09；独立标定后再接入自动动作 */
+#define SERVO_ID_PITCH           5         /* 腕部俯仰 SC09 */
 #define PORT_UART_PITCH          PORT_UART_GRIP
 
 /* 2026-11-13 地面取放示教参考（用户确认是大致姿态，三次串口读取一致）。
  * 回转/肩/肘/俯仰同步记录；不包含ID4夹爪开合；尚未验证上力复现、抓取高度和重复精度。
- * ID5实测设定行程20~1003；手摆读数1022超过上限，待舵盘安装相位重新对中后重教；此姿态不可自动调用。
+ * ID5实测设定行程20~1003；手摆读数1022超过上限，需在现有装配的有效行程内重教；此姿态不可自动调用。
  * 这是工作姿态参考，不能替代关节零位标定；现有IK几何与限位也需按当前机构重新核对。
  */
 #define GROUND_TEACH_YAW_RAW        1690
@@ -100,6 +100,55 @@
 #define GROUND_TEACH_PITCH_RAW      1022
 #define GROUND_TEACH_VALIDATED      0
 #define PITCH_UP_RAW_SIGN          (+1) /* 实测：ID5读数增加为上仰，减少为下俯 */
+
+/* 固定位置取放（串口 acycle dry/load）。-1 表示未示教，不能自动运行。
+ * 四个姿态按 回转/肩/肘/俯仰；限位数组另加第 5 项夹爪。
+ * 先填实测姿态和安全范围，确认每段路径有间隙，再开启空载测试。
+ * 带料开关独立：夹持和防滑复测后才能启用。不要填入上方超行程的历史姿态。 */
+#define ARM_CYCLE_PATH_VALIDATED   0 /* 手动示教完成，待各段上力空载复现 */
+#define ARM_CYCLE_GRIP_VALIDATED   0
+/* 11-19初教：取料上方 {3810,1700,2266,684}，取料位 {3811,1256,2029,685}。 */
+#define ARM_CYCLE_PICK_ABOVE_RAW   { 3791, 1719, 2203, 838 } /* 2026-11-20 复教；待上力复现 */
+#define ARM_CYCLE_PICK_RAW         { 3791, 1299, 1942, 705 } /* 2026-11-20 复教，腕部读数705~706 */
+#define ARM_CYCLE_PLACE_ABOVE_RAW  { 1642, 2960, 2857, 904 } /* 2026-11-19 示教；到此处需复核横移路线 */
+#define ARM_CYCLE_PLACE_RAW        { 1642, 2771, 2858, 908 } /* 2026-11-19 空载示教，腕部读数908~909 */
+#define ARM_CYCLE_USE_RETRACTED_TRANSFER 1   /* 收臂后单独分段回转，到另一侧再伸臂 */
+#define ARM_CYCLE_TRANSFER_JOINT_RAW { 3191, 2859, 915 } /* 2026-11-19 放料侧收臂高位：肩/肘/腕 */
+#define ARM_CYCLE_USE_PICK_RETRACT_VIA 1
+#define ARM_CYCLE_PICK_RETRACT_VIA_RAW { 3790, 2011, 2279, 838 } /* 2026-11-20 取料侧收臂中间姿态 */
+#define ARM_CYCLE_PICK_VIA_YAW_MAX 32      /* 收臂过渡仍须在取料一侧，约2.8°范围内 */
+#define ARM_CYCLE_YAW_SEGMENT_MAX   1024    /* 回转每段最多约90°；仅为分段上限，须先确认沿途净空 */
+#define ARM_CYCLE_MIN_RAW          { -1, -1, -1, -1, -1 }
+#define ARM_CYCLE_MAX_RAW          { -1, -1, -1, -1, -1 }
+/* 桌面演示用：按现有示教点留小量跟踪余量，只限制读数范围；不等同于避碰或比赛标定。 */
+#define ARM_CYCLE_DEMO_MIN_RAW     { 1600, 1260, 1900, 675, 725 }
+#define ARM_CYCLE_DEMO_MAX_RAW     { 3830, 3230, 2900, 945, 1003 }
+#define ARM_CYCLE_GRIP_DRY_RAW     914      /* 固定位置调试保留此前试夹目标；尚未验收带料夹持 */
+#define ARM_CYCLE_GRIP_OPEN_TOL   18       /* 目标750，已验证实物开口的反馈764~765 */
+#define ARM_CYCLE_DEMO_GRIP_OPEN_RAW 728   /* 735 实机停在 769～772；再向外放 7 格 */
+#define ARM_CYCLE_DEMO_OPEN_TOL   40       /* 用户实测 768 能套进物料，取放前至少开到此处 */
+#define ARM_CYCLE_DEMO_GRIP_CLOSE_RAW 980  /* 搬运中固定保持合爪目标 */
+#define ARM_CYCLE_DEMO_CLOSE_TOL  (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - 860) /* 沿用实测合爪验收线 */
+#define ARM_CYCLE_DEMO_GRIP_STEP_MAX (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - ARM_CYCLE_DEMO_GRIP_OPEN_RAW)
+#define ARM_CYCLE_YAW_COMMAND_SPAN 1800   /* 运动中接上最终目标，每次写入小于半圈 */
+#define ARM_CYCLE_DEMO_GRIP_SEGMENTS_MAX 8
+#define ARM_CYCLE_DEMO_HOME_ON_BOOT 1      /* 台架空载，已知姿态才自动归位；开机按住 KEY2 跳过 */
+#define ARM_CYCLE_BOOT_WRIST_RECOVERY_RAW { 3791, 3697, 2204 } /* 只在已读到的三轴姿态附近退出腕部上限 */
+#define ARM_CYCLE_BOOT_CLEAR_START_RAW { 3791, 3697, 2204, 995 } /* 11-21 用户确认当前桌面路径净空 */
+#define ARM_CYCLE_HOME_LOAD_STOP 900     /* 归位时电机输出停止阈值，不是力矩单位 */
+#define ARM_CYCLE_HOME_TEMP_STOP 55
+#define ARM_CYCLE_DEMO_PITCH_TOL  12
+#define ARM_CYCLE_DEMO_PLACE_ABOVE_PITCH_RAW 910 /* 桌面放料侧腕部 917～921 已实际出现 */
+#define ARM_CYCLE_DEMO_GRIP_MAX_TEMP 40    /* 空载演示的台架停止温度，非舵机额定值 */
+#define ARM_CYCLE_GRIP_LOAD_RAW   (-1)
+#define ARM_CYCLE_CONTACT_MIN     (-1)
+#define ARM_CYCLE_CONTACT_MAX     (-1)
+#define ARM_CYCLE_GRIP_LOAD_STOP  650  /* 台架停止阈值，控制输出幅值 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH 800 /* 高输出只允许短暂经过 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP 900 /* 更高输出立即停止 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_MS   180u
+#define ARM_CYCLE_DEMO_GRIP_HOLD_OUTPUT 750 /* 读到偏高输出时，回到的参考值 */
+#define ARM_CYCLE_DEMO_GRIP_HOLD_TRIM   12  /* 从 980 最多回退到 968，仍保持合爪 */
 
 
 #define ARM_BASE_X_MM            45.0f     /* 回转轴在车体坐标中的位置：偏车头 */
@@ -148,13 +197,14 @@
 #define ELBOW_MAX_DEG            12.0f     /* 读数 0 在 +18°，留 6° 余量 */
 
 /* 夹爪 SC09 原始位置——【标定】 */
-#define GRIP_RAW_OPEN            750       /* 2026-11-13 开口大小经用户确认；本次从更大开口回收，下发750、反馈740。反向返回待复核 */
+#define GRIP_RAW_OPEN            750       /* 2026-11-19 空载从合拢侧张开，反馈764~765；用户确认开口能套住比赛物料 */
+#define GRIP_RAW_CLOSE_TRIAL_MAX 1003      /* 2026-11-19 ID4 试调上限：空载反馈1002，卸力后仍为1002；非夹持设定 */
 #define GRIP_RAW_CLOSE           884       /* 仅保留试验占位，尚未定型：884、914保持试夹均被用户确认易滑动 */
 /* 2026-11-13：向980分段试探，在实际目标964、反馈约910时，负载幅值840超过测试阈值650，已自动卸力。
  * 用户补充：继续加紧后夹持已有改善，后续增加防滑材料；最终夹持值、重复开合和空夹判断留待复测。
  * 650是本轮测试软件停止阈值，非舵机额定极限；loadRaw去方向位后反映电机PWM控制输出，非夹持力测量。
  * 当前保持SERVO_TEST_MODE=1；884仅保留为未定型试验占位，不能视为夹持验收通过。 */
-#define GRIP_RAW_EMPTY_CLOSED    400       /* 旧占位值，待实测空夹闭合位置 */
+#define GRIP_RAW_EMPTY_CLOSED    400       /* 旧占位；空载到试调上限有位置反馈，但尚未确认两侧合拢，不能用作空夹判定 */
 #define GRIP_EMPTY_THRESHOLD     25        /* 读回值与空夹位置相差小于它 → 判定没夹到 */
 
 /* 舵机运动速度（计数/秒）与加速度 */
@@ -191,6 +241,8 @@
 #define MATCH_TIME_LIMIT_MS      180000    /* 每轮运行 3 分钟 */
 #define MATCH_RETURN_RESERVE_MS  6000      /* 剩余时间少于"预估返程时间+这个余量"就放弃剩下任务、直接回启停区 */
 #define TURNTABLE_WAIT_MAX_MS    20000     /* 转盘等某个颜色最多等多久（规则：停滞 15s+转盘 8s） */
+#define TURNTABLE_VISION_AGE_MS  300       /* 只使用最近收到的帧 */
+#define TURNTABLE_VISION_MAX_OFFSET_MM 75.0f /* 初始筛选范围；实机需按停车位与相机实测 */
 #define QR_TIMEOUT_MS            6000      /* 读二维码超时 */
 
 /* ======================= 6. 避障：VL53L0X 激光测距（940nm 红外）×8，经 TCA9548A 多路开关接 I2C ======================= */

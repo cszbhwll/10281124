@@ -137,6 +137,35 @@ int servo_read_byte(const servo_t *s, uint8_t reg, uint8_t *val)
     return read_status(s->uart, s->id, val, 1) < 0 ? -1 : 0;
 }
 
+int servo_read_motion(const servo_t *s, servo_motion_t *motion)
+{
+    uint8_t r[SREG_MOVING - SREG_PRESENT_POS + 1];
+    uint8_t p[2] = { SREG_PRESENT_POS, sizeof r };
+    send_packet(s->uart, s->id, INST_READ, p, 2);
+    int status = read_status(s->uart, s->id, r, sizeof r);
+    if (status != 0) return status;
+    motion->pos = get16(r, s->proto);
+    motion->load_raw = (uint16_t)get16(&r[SREG_PRESENT_LOAD - SREG_PRESENT_POS], s->proto);
+    motion->temperature = r[SREG_TEMP - SREG_PRESENT_POS];
+    motion->moving = r[SREG_MOVING - SREG_PRESENT_POS] != 0;
+    return 0;
+}
+
+int servo_read_limits(const servo_t *s, int *min, int *max)
+{
+    uint8_t p[2] = { 9, 4 }, r[4];  /* 两个连续的限位字，按舵机系列解码 */
+    send_packet(s->uart, s->id, INST_READ, p, 2);
+    if (read_status(s->uart, s->id, r, sizeof r) != 0) return -1;
+    *min = get16(r, s->proto);
+    *max = get16(&r[2], s->proto);
+    return 0;
+}
+
+int servo_read_sc_limits(const servo_t *s, int *min, int *max)
+{
+    return s->proto == SERVO_SCS ? servo_read_limits(s, min, max) : -1;
+}
+
 int servo_set_id(const servo_t *s, uint8_t new_id)
 {
     uint8_t lock_reg = (s->proto == SERVO_STS) ? 55 : 48;

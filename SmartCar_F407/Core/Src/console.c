@@ -77,6 +77,10 @@ static char s_buf[64];
 static int  s_len;
 static char s_cmd[64];
 static bool s_pending;
+static bool s_test_active;
+#if SERVO_TEST_MODE
+static int s_last_arm_result = -1;
+#endif
 
 void console_poll(void)
 {
@@ -91,7 +95,7 @@ void console_poll(void)
                 LOG("急停！输入任意命令解除");
                 continue;
             }
-            if (!s_pending) { strcpy(s_cmd, s_buf); s_pending = true; }
+            if (!s_pending && !s_test_active) { strcpy(s_cmd, s_buf); s_pending = true; }
         } else if (s_len < (int)sizeof s_buf - 1) {
             s_buf[s_len++] = (char)c;
         }
@@ -121,6 +125,14 @@ static void help(void)
     LOG("snudge g <步数>     夹爪 SC09 慢慢转一小步（±60 以内，1024 步 = 300°）");
     LOG("snudge p <步数>     俯仰 SC09 ID 5 慢转（±20 以内）；sfree p 卸力");
     LOG("sfree <ID>          该 ST3215 卸力（可以用手掰）；sfree g 夹爪卸力");
+#if SERVO_TEST_MODE
+    LOG("acycle demo         桌面空载演示一次，结束回到取料上方；运行中可用 stop");
+    LOG("板载按键            KEY0 桌面演示，KEY1 归位，KEY2 停止");
+    LOG("acycle dry|load     固定位置取放一次（须先标定）");
+    LOG("astatus             读取最近一次取放结果和停在哪一步");
+    LOG("saxis <1~5>         只读单轴位置、舵机内限位和力矩");
+    LOG("smove <ID> <目标>   连续转到原始位置，过程中输出反馈，stop 停止");
+#endif
     LOG("scal <ID>           ST3215 中位校准：把它现在的位置定义为 2048（掉电保存，舵机不动）");
     LOG("sping               检查 5 个舵机（只检查，不动）；sread 读舵机原始位置");
     LOG("storque <0/1>       舵机卸力/上力（卸力后可用手掰，配合 sread 示教）");
@@ -130,6 +142,7 @@ static void help(void)
     LOG("grip <o|c>          夹爪开/合；fold 折叠；home 行车姿态");
     LOG("slot <0-2> <p|t>    放进(p)/取出(t)第 k 个载物槽");
     LOG("qr / tt             显示相机最近一次二维码/转盘数据");
+    LOG("vcheck <颜色1~6>    停车测试转盘识别和取料点，只显示结果，不移动");
     LOG("tof                 8 个测距传感器的读数和已发现的障碍物；tof clear 清空障碍物");
     LOG("task <任务码> [区]  跳过读码，用给定任务码跑全程（调试用）");
     LOG("run [区]            跑全程（与按 KEY0 相同）");
@@ -156,25 +169,194 @@ static void cmd_wheel(void)
     chassis_enable(true);
 }
 
+static void cmd_vcheck(int color)
+{
+    tt_pick_plan_t plan = {0};
+    tt_pick_result_t result = TT_PICK_NO_FRAME;
+    s_test_active = true;
+    vision_set_mode(VMODE_TURNTABLE);
+    uint32_t start = sys_now();
+    while (!sys_aborted() && (uint32_t)(sys_now() - start) < 3000u) {
+        sys_poll();
+        if (sys_aborted()) break;
+        result = mission_plan_turntable_pick(color, &plan);
+        if (result == TT_PICK_READY) break;
+    }
+    vision_set_mode(VMODE_IDLE);
+    s_test_active = false;
+    if (sys_aborted()) { LOG("vcheck: 测试已停止"); return; }
+    if (plan.has_sample) {
+        if (fabsf(plan.sample.dx) <= 1000000.0f && fabsf(plan.sample.dy) <= 1000000.0f)
+            LOG("vcheck: 颜色 %d，稳定 %d，偏差 前 %+d mm / 左 %+d mm",
+                plan.sample.color, (int)plan.sample.stable,
+                (int)lroundf(plan.sample.dx), (int)lroundf(plan.sample.dy));
+        else
+            LOG("vcheck: 颜色 %d，稳定 %d，偏差数值超范围", plan.sample.color, (int)plan.sample.stable);
+    }
+    if (result == TT_PICK_READY)
+        LOG("vcheck: 旧模型可达，取料点 (%d,%d,%d) mm（前、左、高）；未发送动作",
+            (int)lroundf(plan.base.x), (int)lroundf(plan.base.y), (int)lroundf(plan.base.z));
+    else LOG("vcheck: %s；未发送动作", mission_turntable_pick_reason(result));
+}
+
+#if SERVO_TEST_MODE
+static void run_arm_cycle(bool demo, bool dry)
+{
+    if (port_key_down(PORT_KEY_AUX)) {
+        LOG("KEY2 正按下，未下发动作");
+        return;
+    }
+    const arm_cycle_plan_t plan = arm_cycle_configured_plan(demo);
+    s_test_active = true;
+    if (demo) port_led(0, true);
+    arm_cycle_result_t result = demo ? arm_cycle_demo_run(&plan) : arm_cycle_run(&plan, dry);
+    s_last_arm_result = (int)result;
+    if (demo) port_led(0, false);
+    /* 运行中按过或一直按住的 KEY0 不排队，必须松开后重新按。 */
+    sys_key_resync(PORT_KEY_START);
+    sys_key_resync(PORT_KEY_ZONE);
+    s_test_active = false;
+    if (result == ARM_CYCLE_OK) {
+        if (demo) LOG("取放完成，夹爪已张开，机械臂停在放料上方");
+        else LOG("单次取放动作结束，机械臂停在放料上方并保持力矩");
+    }
+    else if (result == ARM_CYCLE_UNCALIBRATED) LOG("未完成对应实机标定，未下发动作");
+    else if (result == ARM_CYCLE_BAD_PLAN) LOG("示教姿态、限位或夹爪参数不合法，未下发动作");
+    else if (demo && result == ARM_CYCLE_STOPPED) LOG("已停止，等待下一次按键");
+    else if (demo && result == ARM_CYCLE_BAD_START) LOG("无法从当前位置确认示教路线，已停止");
+    else if (result == ARM_CYCLE_BAD_START) LOG("起点不对或舵机仍在动；未下发本段动作");
+    else {
+        static const char *const why[] = {
+            [ARM_CYCLE_IO] = "舵机通信或状态异常",
+            [ARM_CYCLE_LIMIT] = "位置超出安全范围",
+            [ARM_CYCLE_TIMEOUT] = "动作未在规定时间内到位",
+            [ARM_CYCLE_NO_CONTACT] = "未读到预期夹持反馈",
+            [ARM_CYCLE_GRIP_LOAD] = "夹爪输出超过本次测试限值",
+            [ARM_CYCLE_STOPPED] = "收到停止命令",
+            [ARM_CYCLE_GRIP_HOT] = "夹爪温度偏高，冷却后再试",
+            [ARM_CYCLE_AXIS_LOAD] = "关节输出过高",
+            [ARM_CYCLE_AXIS_HOT] = "关节温度仍高，已停止动作"
+        };
+        if (demo) LOG("桌面演示已停止：%s；步骤 %s", why[result], arm_cycle_last_stage());
+        else LOG("单次取放已中止：%s；检查各轴位置与支撑后再操作", why[result]);
+    }
+}
+
+static void run_arm_home(void)
+{
+    const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+    s_test_active = true;
+    port_led(0, true);
+    arm_cycle_result_t r = arm_cycle_home_key(&plan);
+    port_led(0, false);
+    s_last_arm_result = r;
+    sys_key_resync(PORT_KEY_START);
+    sys_key_resync(PORT_KEY_ZONE);
+    s_test_active = false;
+    if (r == ARM_CYCLE_OK) LOG("归位完成：已到取料上方");
+    else LOG("归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
+}
+#endif
+
+void console_poll_arm_buttons(void)
+{
+#if SERVO_TEST_MODE
+    bool start = sys_key_pressed(PORT_KEY_START), home = sys_key_pressed(PORT_KEY_ZONE);
+    if ((!start && !home) || s_pending || s_test_active || port_key_down(PORT_KEY_AUX)) return;
+    sys_set_abort(false);
+    if (home) run_arm_home();
+    else {
+        LOG("KEY0：开始桌面空载演示");
+        run_arm_cycle(true, true);
+    }
+#endif
+}
+
 static void execute(char *line)
 {
     char *a[8];
     int n = 0;
     for (char *t = strtok(line, " "); t && n < 8; t = strtok(NULL, " ")) a[n++] = t;
     if (n == 0) return;
-    sys_set_abort(false);
     const char *c = a[0];
+    if (strcmp(c, "astatus") && strcmp(c, "saxis") && (strcmp(c, "smove") || n > 1))
+        sys_set_abort(false);
 #if SERVO_TEST_MODE
     if (strcmp(c, "help") && strcmp(c, "?") && strcmp(c, "sscan") &&
         strcmp(c, "sping") && strcmp(c, "sread") && strcmp(c, "snudge") &&
         strcmp(c, "sfree") && strcmp(c, "scal") && strcmp(c, "sid") &&
-        strcmp(c, "sprobe") && strcmp(c, "sbaud")) {
-        LOG("舵机测试模式：仅开放扫描、读取、改ID和低速小步调试；整臂/底盘动作已禁用");
+        strcmp(c, "sprobe") && strcmp(c, "sbaud") && strcmp(c, "acycle") && strcmp(c, "astatus") &&
+        strcmp(c, "saxis") && strcmp(c, "smove") && strcmp(c, "vcheck") && strcmp(c, "ahome")) {
+        LOG("舵机测试模式：开放舵机调试、桌面演示、已标定的单次取放和 vcheck；底盘动作已禁用");
         return;
     }
 #endif
 
     if (!strcmp(c, "help") || !strcmp(c, "?")) help();
+    else if (!strcmp(c, "vcheck")) {
+        if (n != 2 || a[1][0] < '1' || a[1][0] > '6' || a[1][1] != 0) {
+            LOG("用法：vcheck <颜色1~6>");
+            return;
+        }
+        cmd_vcheck(a[1][0] - '0');
+    }
+#if SERVO_TEST_MODE
+    else if (!strcmp(c, "ahome") && n == 1) {
+        if (!port_key_down(PORT_KEY_AUX)) run_arm_home();
+    }
+    else if (!strcmp(c, "saxis")) {
+        if (n != 2 || a[1][0] < '1' || a[1][0] > '5' || a[1][1]) {
+            LOG("用法：saxis <1~5>");
+            return;
+        }
+        uint8_t id = (uint8_t)(a[1][0] - '0');
+        servo_t s = { id <= 3 ? PORT_UART_SERVO_ST : (id == 4 ? PORT_UART_GRIP : PORT_UART_PITCH),
+                      id <= 3 ? SERVO_STS : SERVO_SCS, id };
+        servo_motion_t motion;
+        int lo, hi;
+        uint8_t torque;
+        if (servo_read_motion(&s, &motion) != 0) { LOG("saxis: ID %u 位置无应答", id); return; }
+        sys_wait_ms(2);
+        if (servo_read_limits(&s, &lo, &hi) != 0) { LOG("saxis: ID %u 限位无应答", id); return; }
+        sys_wait_ms(2);
+        if (servo_read_byte(&s, SREG_TORQUE, &torque) != 0) { LOG("saxis: ID %u 力矩无应答", id); return; }
+        LOG("AXIS id=%u pos=%d min=%d max=%d torque=%u load=%u temp=%u moving=%d",
+            id, motion.pos, lo, hi, torque, motion.load_raw, motion.temperature, motion.moving);
+    }
+    else if (!strcmp(c, "astatus")) {
+        LOG("ARM RESULT %d stage=%s", s_last_arm_result, arm_cycle_last_stage());
+    }
+    else if (!strcmp(c, "smove")) {
+        if (n == 1) { LOG("SMOVE READY"); return; }
+        if (n != 3 || a[1][0] < '1' || a[1][0] > '5' || a[1][1] != 0) {
+            LOG("用法：smove <1~5> <目标位置>");
+            return;
+        }
+        uint8_t id = (uint8_t)(a[1][0] - '0');
+        char *end;
+        long raw = strtol(a[2], &end, 10);
+        int actual = -1;
+        arm_cycle_result_t result = ARM_CYCLE_LIMIT;
+        if (!*end && raw >= 0 && raw <= 4095) {
+            if (port_key_down(PORT_KEY_AUX)) result = ARM_CYCLE_STOPPED;
+            else {
+                s_test_active = true;
+                result = arm_manual_move(id, (int)raw, &actual);
+                sys_key_resync(PORT_KEY_START);
+                sys_key_resync(PORT_KEY_ZONE);
+                s_test_active = false;
+            }
+        }
+        LOG("SMOVE DONE id=%u result=%d pos=%d", id, (int)result, actual);
+    }
+    else if (!strcmp(c, "acycle")) {
+        if (n != 2 || (strcmp(a[1], "demo") && strcmp(a[1], "dry") && strcmp(a[1], "load"))) {
+            LOG("用法：acycle demo（桌面空载）/ dry（已标定空载）/ load（带料）");
+            return;
+        }
+        run_arm_cycle(!strcmp(a[1], "demo"), !strcmp(a[1], "dry"));
+    }
+#endif
 #if SERVO_TEST_MODE && defined(STM32F407xx)
     else if (!strcmp(c, "sprobe")) cmd_servo_probe();
     else if (!strcmp(c, "sbaud") && n == 2) {
@@ -284,10 +466,29 @@ static void execute(char *line)
         if (d > limit) d = limit;
         if (d < -limit) d = -limit;
         if (servo_read_pos(&s, &pos) != 0) { LOG("%s SC09 ID %u 无应答", name, s.id); return; }
-        if (pos < 0 || pos > 1023 || pos + d < 0 || pos + d > 1023) { LOG("SC09 目标超出 0~1023，拒绝动作"); return; }
-        if (servo_torque(&s, true) != 0 || servo_write_pos(&s, pos + d, 100, 0) != 0) { LOG("SC09 写入失败"); return; }
+        int low, high;
+        sys_wait_ms(2);
+        if (servo_read_sc_limits(&s, &low, &high) != 0) { LOG("SC09 限位读不到，未发动作"); return; }
+        if (low < 0 || high > 1023 || low >= high || pos < low || pos > high ||
+            pos + d < low || pos + d > high) { LOG("SC09 当前位置或目标超出实测限位，拒绝动作"); return; }
+        uint8_t torque = 0;
+        sys_wait_ms(2);
+        if (servo_read_byte(&s, SREG_TORQUE, &torque) != 0) { LOG("SC09 力矩状态读不到，未发动作"); return; }
+        if (!torque) {
+            /* 上力前先设当前位置，避免沿用被手动改变前的旧目标。 */
+            sys_wait_ms(2);
+            if (sys_aborted()) return;
+            if (servo_write_pos(&s, pos, 100, 0) != 0) { LOG("SC09 当前位写入未确认"); return; }
+            sys_wait_ms(2);
+            if (sys_aborted()) return;
+            if (servo_torque(&s, true) != 0) { LOG("SC09 上力未确认"); return; }
+        }
+        sys_wait_ms(2);
+        if (sys_aborted()) return;
+        if (servo_write_pos(&s, pos + d, 100, 0) != 0) { LOG("SC09 目标位写入未确认"); return; }
         sys_wait_ms((uint32_t)(abs(d) * 1000 / 100 + 300));
         int now = -1;
+        sys_wait_ms(2);
         servo_read_pos(&s, &now);
         LOG("%s SC09 ID %u：%d → 目标 %d，现在 %d（%+d 步 ≈ %+d°）", name, s.id, pos, pos + d, now, d, d * 300 / 1024);
     }
@@ -337,15 +538,28 @@ static void execute(char *line)
         servo_t grip = { pitch_info ? PORT_UART_PITCH : PORT_UART_GRIP, SERVO_SCS, pitch_info ? SERVO_ID_PITCH : SERVO_ID_GRIP };
         const uint8_t reg[] = {9, 10, 11, 12, 40, 42, 43, 60, 61, 62, 63, 66};
         uint8_t value[12] = {0};
-        int read_errors = 0;
-        for (unsigned k = 0; k < sizeof(reg); k++)
-            if (servo_read_byte(&grip, reg[k], &value[k]) != 0) read_errors++;
+        int read_errors = 0, retries = 0;
+        for (unsigned k = 0; k < sizeof(reg); k++) {
+            int rc = -1;
+            for (unsigned attempt = 0; attempt < 3; attempt++) {
+                /* 连续查询同一条舵机总线时，给适配板留出收发切换时间。 */
+                sys_wait_ms(2);
+                if (attempt) retries++;
+                rc = servo_read_byte(&grip, reg[k], &value[k]);
+                if (rc == 0) break;
+            }
+            if (rc != 0) {
+                LOG("SC09 ID %u register %u no reply", grip.id, reg[k]);
+                read_errors++;
+            }
+        }
         if (!read_errors) {
             LOG("%s min=%u max=%u torque=%u goal=%u loadRaw=%u V=%u.%u T=%u moving=%u", pitch_info ? "PINFO" : "GINFO",
                 ((unsigned)value[0] << 8) | value[1], ((unsigned)value[2] << 8) | value[3], value[4],
                 ((unsigned)value[5] << 8) | value[6], ((unsigned)value[7] << 8) | value[8],
                 value[9] / 10, value[9] % 10, value[10], value[11]);
-        } else LOG("GINFO read errors=%d", read_errors);
+        } else LOG("%s read errors=%d", pitch_info ? "PINFO" : "GINFO", read_errors);
+        if (retries) LOG("SC09 ID %u query retries=%d", grip.id, retries);
 
     }
     else if (!strcmp(c, "storque")) arm_torque(argi(a, n, 1, 1) != 0);

@@ -8,6 +8,7 @@
 #define ARM_H
 
 #include <stdbool.h>
+#include <stdint.h>
 
 typedef struct { float x, y, z; } vec3_t;        /* 车体坐标，mm */
 
@@ -27,6 +28,7 @@ int    arm_grip_open(void);
 int    arm_grip_close(bool *has_object);
 
 /* 取/放一个物料：p 为物料"底面中心"的位置（z=物料所在表面高度） */
+bool   arm_pick_reachable(vec3_t base_point);  /* 只检查旧三轴模型的取料点和接近点 */
 int    arm_pick(vec3_t base_point);    /* 0=夹到，-1=没夹到，-2=够不到 */
 int    arm_place(vec3_t base_point);   /* 0=放下，-2=够不到 */
 
@@ -39,5 +41,39 @@ int    arm_place_to_slot(int k);
 void   arm_torque(bool on);
 int    arm_read_raw(int raw[4]);       /* 读四个舵机当前原始位置 */
 int    arm_write_raw(int joint, int raw);
+
+/* 示教取放：按回转、肩、肘、腕部俯仰、夹爪的顺序使用原始位置，不依赖旧版 IK。 */
+enum { ARM_CYCLE_AXES = 4, ARM_CYCLE_SERVOS = 5 };
+typedef struct { int raw[ARM_CYCLE_AXES]; } arm_cycle_pose_t;
+typedef struct {
+    arm_cycle_pose_t pick_above, pick, place_above, place;
+    bool use_retracted_transfer;
+    int transfer_joint[ARM_CYCLE_AXES - 1];  /* 收臂高位的肩/肘/腕；底座单独回转 */
+    bool use_pick_retract_via;
+    arm_cycle_pose_t pick_retract_via;        /* 取料侧收臂中间姿态 */
+    bool demo_grip_feedback;                 /* 仅桌面演示：空载上沿 1 格和夹爪实测容差 */
+    bool recovery_checks;                    /* 归位时复核已示教路线和各关节输出 */
+    int min[ARM_CYCLE_SERVOS], max[ARM_CYCLE_SERVOS];
+    int grip_open, grip_dry_close, grip_loaded_close;
+    int grip_contact_min, grip_contact_max; /* 实测夹住物料时的稳定读数范围 */
+} arm_cycle_plan_t;
+
+typedef enum {
+    ARM_CYCLE_OK = 0, ARM_CYCLE_UNCALIBRATED, ARM_CYCLE_BAD_PLAN,
+    ARM_CYCLE_BAD_START, ARM_CYCLE_IO, ARM_CYCLE_LIMIT, ARM_CYCLE_TIMEOUT,
+    ARM_CYCLE_NO_CONTACT, ARM_CYCLE_GRIP_LOAD, ARM_CYCLE_STOPPED, ARM_CYCLE_GRIP_HOT,
+    ARM_CYCLE_AXIS_LOAD, ARM_CYCLE_RECOVERED_HOME, ARM_CYCLE_AXIS_HOT
+} arm_cycle_result_t;
+
+/* 从取料上方启动，放下后撤到放料上方。dry 时不把空载开合判为夹到物料。 */
+arm_cycle_result_t arm_cycle_run(const arm_cycle_plan_t *plan, bool dry);
+arm_cycle_plan_t arm_cycle_configured_plan(bool demo);
+/* 桌面空载演示：接受取料位或上方为起点；结束后自动返回取料上方。 */
+arm_cycle_result_t arm_cycle_demo_run(const arm_cycle_plan_t *plan);
+/* 仅从已示教的起点回到取料上方，不执行取放，不驱动夹爪。 */
+arm_cycle_result_t arm_cycle_demo_home(const arm_cycle_plan_t *plan);
+arm_cycle_result_t arm_cycle_home_key(const arm_cycle_plan_t *plan);
+arm_cycle_result_t arm_manual_move(uint8_t id, int target, int *actual);
+const char *arm_cycle_last_stage(void);
 
 #endif

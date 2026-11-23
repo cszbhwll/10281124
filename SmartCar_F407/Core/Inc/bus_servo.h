@@ -42,6 +42,15 @@ int  servo_torque(const servo_t *s, bool on);
 int  servo_write_pos(const servo_t *s, int pos, int speed, int acc);  /* speed：计数/秒，0 表示最快 */
 int  servo_read_pos(const servo_t *s, int *pos);
 int  servo_read_byte(const servo_t *s, uint8_t reg, uint8_t *val);
+typedef struct {
+    int pos;
+    uint16_t load_raw;
+    uint8_t temperature;
+    bool moving;
+} servo_motion_t;
+int  servo_read_motion(const servo_t *s, servo_motion_t *motion);  /* 含舵机状态错误检查 */
+int  servo_read_limits(const servo_t *s, int *min, int *max);
+int  servo_read_sc_limits(const servo_t *s, int *min, int *max);
 int  servo_set_id(const servo_t *s, uint8_t new_id);                  /* 总线上只接这一个舵机时用 */
 int  servo_define_middle(const servo_t *s);                           /* 仅 STS：把舵机当前位置定义为 2048（中位校准，掉电保存） */
 
