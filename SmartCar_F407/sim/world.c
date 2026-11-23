@@ -40,10 +40,13 @@ static uint32_t s_arm_fault_at, s_arm_fault_until;
 static unsigned s_arm_writes;
 static int s_arm_open_bias, s_arm_close_bias;
 static uint32_t s_arm_grip_retarget_until;
-static int s_arm_first_grip_move;
+static int s_arm_first_grip_move, s_arm_grip_command;
+static int s_arm_grip_contact_raw;
+static bool s_arm_drop_loaded_grip_read;
+static int s_arm_lift_grip_limit, s_arm_lift_shoulder, s_arm_lift_grip_output;
 static uint8_t s_arm_grip_temp;
 static int s_arm_pitch_bias_goal, s_arm_pitch_bias;
-static struct { int target; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
+static struct { int target, grip_command; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
 static unsigned s_arm_yaw_count;
 
 /* ---------- 物料 ---------- */
@@ -213,6 +216,10 @@ void sim_init(const sim_cfg_t *cfg)
     s_arm_close_bias = 0;
     s_arm_grip_retarget_until = 0;
     s_arm_first_grip_move = -1;
+    s_arm_grip_command = GRIP_RAW_OPEN;
+    s_arm_grip_contact_raw = 0;
+    s_arm_drop_loaded_grip_read = false;
+    s_arm_lift_grip_limit = 0;
     s_arm_grip_temp = 23;
     s_arm_pitch_bias = 0;
     s_arm_yaw_count = 0;
@@ -318,6 +325,24 @@ bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before)
     *target = s_arm_yaw_trace[i].target;
     *before = s_arm_yaw_trace[i].before;
     return true;
+}
+
+void sim_arm_grip_load_on_lift(const arm_cycle_plan_t *plan, int output)
+{
+    s_arm_lift_grip_limit = plan->grip_dry_close;
+    s_arm_lift_shoulder = plan->pick.raw[1] + 30;
+    s_arm_lift_grip_output = output;
+}
+
+void sim_arm_grip_contact_at(int raw)
+{
+    s_arm_grip_contact_raw = raw;
+    s_arm_drop_loaded_grip_read = true;
+}
+
+int sim_arm_grip_command_at_yaw(unsigned i)
+{
+    return i < s_arm_yaw_count ? s_arm_yaw_trace[i].grip_command : -1;
 }
 
 bool sim_arm_placed(const arm_cycle_pose_t *pose)
@@ -477,12 +502,28 @@ static void servo_packet(int ch, const uint8_t *b, int n)
     if (arm_fault_at(SIM_ARM_OFFLINE, id)) return;
     if (inst == 0x01) { servo_reply(ch, id, NULL, 0); return; }
     if (inst == 0x02) {
+        if (grip && p[0] == SREG_PRESENT_POS && s_arm_drop_loaded_grip_read &&
+            sv->pos >= s_arm_grip_contact_raw && s_arm_grip_command > s_arm_grip_contact_raw &&
+            st[2].vel > 0) {
+            s_arm_drop_loaded_grip_read = false;
+            return;
+        }
         uint8_t reg[SREG_MOVING + 1] = { 0 };
         if (p[1] > 26 || (unsigned)p[0] + p[1] > sizeof reg) return;
         reg[SREG_ID] = id;
         reg[SREG_TORQUE] = sv->torque;
         servo_sim_put16(&reg[SREG_GOAL_POS], sv->goal, scs);
         servo_sim_put16(&reg[SREG_PRESENT_POS], (int)lroundf(sv->pos), scs);
+        if (grip && s_arm_lift_grip_limit && s_arm_grip_command >= s_arm_lift_grip_limit - 40 &&
+            st[2].pos >= s_arm_lift_shoulder) {
+            int output = s_arm_lift_grip_output;
+            servo_sim_put16(&reg[SREG_PRESENT_LOAD], 1024 | output, scs);
+        }
+        if (grip && s_arm_grip_contact_raw && sv->pos >= s_arm_grip_contact_raw &&
+            s_arm_grip_command > s_arm_grip_contact_raw) {
+            int output = 30 + 15 * (s_arm_grip_command - s_arm_grip_contact_raw);
+            servo_sim_put16(&reg[SREG_PRESENT_LOAD], 1024 | output, scs);
+        }
         if (arm_fault_at(SIM_ARM_OVERLOAD, id))
             servo_sim_put16(&reg[SREG_PRESENT_LOAD], 1024 | ARM_CYCLE_GRIP_LOAD_STOP, scs);
         servo_sim_put16(&reg[9], scs ? SIM_SC_MIN : 0, scs);
@@ -507,6 +548,7 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 s_arm_yaw_count < sizeof s_arm_yaw_trace / sizeof s_arm_yaw_trace[0]) {
                 unsigned i = s_arm_yaw_count++;
                 s_arm_yaw_trace[i].target = target;
+                s_arm_yaw_trace[i].grip_command = s_arm_grip_command;
                 for (int j = 0; j < 3; j++) s_arm_yaw_trace[i].before.raw[j] = (int)lroundf(st[j + 1].pos);
                 s_arm_yaw_trace[i].before.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
             }
@@ -515,6 +557,7 @@ static void servo_packet(int ch, const uint8_t *b, int n)
         }
         if (scs && reg == 42) {
             int goal = (p[1] << 8) | p[2];
+            if (grip) s_arm_grip_command = goal;
             sv->speed = (p[5] << 8) | p[6];
             sv->goal = goal;
             if (grip && sv->torque && goal == (int)lroundf(sv->pos) &&
@@ -524,6 +567,8 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 if (s_arm_first_grip_move < 0) s_arm_first_grip_move = goal;
                 if (goal == ARM_CYCLE_DEMO_GRIP_OPEN_RAW) sv->goal += s_arm_open_bias;
                 if (goal == ARM_CYCLE_DEMO_GRIP_CLOSE_RAW) sv->goal -= s_arm_close_bias;
+                if (s_arm_grip_contact_raw && goal > s_arm_grip_contact_raw)
+                    sv->goal = s_arm_grip_contact_raw;
             }
             if (pitch && goal == s_arm_pitch_bias_goal) sv->goal += s_arm_pitch_bias;
             if (grip && sv->torque && goal > sv->pos &&

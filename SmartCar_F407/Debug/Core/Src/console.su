@@ -8,7 +8,7 @@
 ../Core/Src/console.c:152:13:cmd_wheel	24	static
 ../Core/Src/console.c:172:13:cmd_vcheck	88	static
 ../Core/Src/console.c:203:13:run_arm_cycle	192	static
-../Core/Src/console.c:246:13:run_arm_home	184	static
-../Core/Src/console.c:262:6:console_poll_arm_buttons	16	static
-../Core/Src/console.c:276:13:execute	696	static
-../Core/Src/console.c:635:6:console_execute_pending	72	static
+../Core/Src/console.c:245:13:run_arm_home	184	static
+../Core/Src/console.c:261:6:console_poll_arm_buttons	16	static
+../Core/Src/console.c:275:13:execute	696	static
+../Core/Src/console.c:634:6:console_execute_pending	72	static

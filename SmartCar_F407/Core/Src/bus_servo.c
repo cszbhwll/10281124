@@ -142,7 +142,8 @@ int servo_read_motion(const servo_t *s, servo_motion_t *motion)
     uint8_t r[SREG_MOVING - SREG_PRESENT_POS + 1];
     uint8_t p[2] = { SREG_PRESENT_POS, sizeof r };
     send_packet(s->uart, s->id, INST_READ, p, 2);
-    if (read_status(s->uart, s->id, r, sizeof r) != 0) return -1;
+    int status = read_status(s->uart, s->id, r, sizeof r);
+    if (status != 0) return status;
     motion->pos = get16(r, s->proto);
     motion->load_raw = (uint16_t)get16(&r[SREG_PRESENT_LOAD - SREG_PRESENT_POS], s->proto);
     motion->temperature = r[SREG_TEMP - SREG_PRESENT_POS];

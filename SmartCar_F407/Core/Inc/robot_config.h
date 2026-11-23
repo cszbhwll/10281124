@@ -121,15 +121,15 @@
 #define ARM_CYCLE_MIN_RAW          { -1, -1, -1, -1, -1 }
 #define ARM_CYCLE_MAX_RAW          { -1, -1, -1, -1, -1 }
 /* 桌面演示用：按现有示教点留小量跟踪余量，只限制读数范围；不等同于避碰或比赛标定。 */
-#define ARM_CYCLE_DEMO_MIN_RAW     { 1600, 1260, 1900, 675, 730 }
+#define ARM_CYCLE_DEMO_MIN_RAW     { 1600, 1260, 1900, 675, 725 }
 #define ARM_CYCLE_DEMO_MAX_RAW     { 3830, 3230, 2900, 945, 1003 }
 #define ARM_CYCLE_GRIP_DRY_RAW     914      /* 固定位置调试保留此前试夹目标；尚未验收带料夹持 */
 #define ARM_CYCLE_GRIP_OPEN_TOL   18       /* 目标750，已验证实物开口的反馈764~765 */
-#define ARM_CYCLE_DEMO_GRIP_OPEN_RAW 765   /* 台架空载：目标 765 实测 796，开口够用 */
-#define ARM_CYCLE_DEMO_OPEN_TOL   33       /* 开口合格反馈为 798 或更开 */
-#define ARM_CYCLE_DEMO_GRIP_CLOSE_RAW 885  /* 空载实测目标 885 到 870，输出约 255 */
-#define ARM_CYCLE_DEMO_CLOSE_TOL  25       /* 空载合爪到 860 即完成演示动作 */
-#define ARM_CYCLE_DEMO_GRIP_STEP_MAX 120  /* 常用空载开合一条指令完成 */
+#define ARM_CYCLE_DEMO_GRIP_OPEN_RAW 728   /* 735 实机停在 769～772；再向外放 7 格 */
+#define ARM_CYCLE_DEMO_OPEN_TOL   40       /* 用户实测 768 能套进物料，取放前至少开到此处 */
+#define ARM_CYCLE_DEMO_GRIP_CLOSE_RAW 980  /* 搬运中固定保持合爪目标 */
+#define ARM_CYCLE_DEMO_CLOSE_TOL  (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - 860) /* 沿用实测合爪验收线 */
+#define ARM_CYCLE_DEMO_GRIP_STEP_MAX (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - ARM_CYCLE_DEMO_GRIP_OPEN_RAW)
 #define ARM_CYCLE_YAW_COMMAND_SPAN 1800   /* 运动中接上最终目标，每次写入小于半圈 */
 #define ARM_CYCLE_DEMO_GRIP_SEGMENTS_MAX 8
 #define ARM_CYCLE_DEMO_HOME_ON_BOOT 1      /* 台架空载，已知姿态才自动归位；开机按住 KEY2 跳过 */
@@ -137,14 +137,18 @@
 #define ARM_CYCLE_BOOT_CLEAR_START_RAW { 3791, 3697, 2204, 995 } /* 11-21 用户确认当前桌面路径净空 */
 #define ARM_CYCLE_HOME_LOAD_STOP 900     /* 归位时电机输出停止阈值，不是力矩单位 */
 #define ARM_CYCLE_HOME_TEMP_STOP 55
-#define ARM_CYCLE_HOME_RESUME_TEMP 52
-#define ARM_CYCLE_HOME_COOLDOWN_MS 90000u
-#define ARM_CYCLE_DEMO_PITCH_TOL  12       /* 桌面空载：放料上方腕部目标904，实测会停在914 */
+#define ARM_CYCLE_DEMO_PITCH_TOL  12
+#define ARM_CYCLE_DEMO_PLACE_ABOVE_PITCH_RAW 910 /* 桌面放料侧腕部 917～921 已实际出现 */
 #define ARM_CYCLE_DEMO_GRIP_MAX_TEMP 40    /* 空载演示的台架停止温度，非舵机额定值 */
 #define ARM_CYCLE_GRIP_LOAD_RAW   (-1)
 #define ARM_CYCLE_CONTACT_MIN     (-1)
 #define ARM_CYCLE_CONTACT_MAX     (-1)
-#define ARM_CYCLE_GRIP_LOAD_STOP  650  /* 沿用原台架停止阈值，控制输出幅值，不是夹持力 */
+#define ARM_CYCLE_GRIP_LOAD_STOP  650  /* 台架停止阈值，控制输出幅值 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH 800 /* 高输出只允许短暂经过 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP 900 /* 更高输出立即停止 */
+#define ARM_CYCLE_DEMO_GRIP_OUTPUT_MS   180u
+#define ARM_CYCLE_DEMO_GRIP_HOLD_OUTPUT 750 /* 读到偏高输出时，回到的参考值 */
+#define ARM_CYCLE_DEMO_GRIP_HOLD_TRIM   12  /* 从 980 最多回退到 968，仍保持合爪 */
 
 
 #define ARM_BASE_X_MM            45.0f     /* 回转轴在车体坐标中的位置：偏车头 */

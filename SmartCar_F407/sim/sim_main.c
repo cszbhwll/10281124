@@ -148,7 +148,7 @@ static bool cycle_pose(vec3_t xyz, int pitch, arm_cycle_pose_t *pose)
     return true;
 }
 
-static bool cycle_at_pose(const arm_cycle_pose_t *pose, int grip)
+static bool cycle_pose_reached(const arm_cycle_pose_t *pose, int grip, bool demo)
 {
     const servo_t servo[] = {
         { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_YAW },
@@ -160,9 +160,16 @@ static bool cycle_at_pose(const arm_cycle_pose_t *pose, int grip)
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         int target = i < ARM_CYCLE_AXES ? pose->raw[i] : grip;
         servo_motion_t s;
-        if (servo_read_motion(&servo[i], &s) != 0 || s.pos != target || s.moving) return false;
+        int tolerance = demo && i < ARM_CYCLE_AXES ? (i == 3 ? ARM_CYCLE_DEMO_PITCH_TOL : 8) : 0;
+        if (servo_read_motion(&servo[i], &s) != 0 || abs(s.pos - target) > tolerance || s.moving)
+            return false;
     }
     return true;
+}
+
+static bool cycle_at_pose(const arm_cycle_pose_t *pose, int grip)
+{
+    return cycle_pose_reached(pose, grip, false);
 }
 
 static bool cycle_at_end(const arm_cycle_plan_t *p)
@@ -244,12 +251,15 @@ static int run_arm_demo_tests(bool verbose)
     sys_init();
     sys_set_abort(false);
     sim_arm_fixture(&start, false);
-    sim_arm_grip_bias(31, 15); /* 复现实机分段开合的末段反馈 765→796、885→870。 */
+    const int open_bias = ARM_CYCLE_DEMO_OPEN_TOL - 2;
+    const int insufficient_open_bias = ARM_CYCLE_DEMO_OPEN_TOL + 1;
+    sim_arm_grip_bias(open_bias, 15);
     arm_cycle_result_t result = arm_cycle_demo_run(&plan);
-    bool pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796) &&
+    bool pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open + open_bias, true) &&
                 sim_arm_first_grip_move() == GRIP_RAW_CLOSE_TRIAL_MAX - ARM_CYCLE_DEMO_GRIP_STEP_MAX;
     int left = 0, right = 0, target, rolling = 0;
     int previous_target = plan.pick_above.raw[0];
+    bool grip_held_until_release = true;
     arm_cycle_pose_t before;
     for (unsigned i = 0; sim_arm_yaw_command(i, &target, &before); i++) {
         int delta = target - before.raw[0];
@@ -260,27 +270,36 @@ static int run_arm_demo_tests(bool verbose)
         if ((target == plan.place_above.raw[0] || target == plan.pick_above.raw[0]) &&
             abs(before.raw[0] - previous_target) > 8)
             rolling++;
-        if (delta < 0) left++; else right++;
+        if (delta < 0) {
+            left++;
+            int grip_command = sim_arm_grip_command_at_yaw(i);
+            grip_held_until_release &= grip_command == plan.grip_dry_close;
+        } else {
+            right++;
+            grip_held_until_release &= sim_arm_grip_command_at_yaw(i) <= plan.grip_open + ARM_CYCLE_DEMO_OPEN_TOL;
+        }
         previous_target = target;
     }
-    pass &= left == 2 && right == 2 && rolling == 2;
+    pass &= left == 2 && right == 0 && rolling == 1;
     printf("%s continuous tabletop demo (yaw writes %d out / %d back, %d retargeted in motion, result=%d)\n",
            pass ? "PASS" : "FAIL", left, right, rolling, (int)result);
     unsigned failed = pass ? 0 : 1;
+    printf("%s tabletop demo holds its close target through transfer and opens at the destination\n",
+           left == 2 && right == 0 && grip_held_until_release ? "PASS" : "FAIL");
+    if (left != 2 || right != 0 || !grip_held_until_release) failed++;
 
     sim_init(&cfg);
     sys_init();
     sys_set_abort(false);
     start = plan;
-    start.grip_open = 798;
+    start.grip_open = plan.grip_open + ARM_CYCLE_DEMO_OPEN_TOL;
     sim_arm_fixture(&start, false);
-    sim_arm_grip_bias(31, 15);
+    sim_arm_grip_bias(open_bias, 15);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796) &&
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open + open_bias, true) &&
            sim_arm_first_grip_move() == plan.grip_dry_close;
-    printf("%s fast tabletop demo skips opening at 798 and closes with one target\n", pass ? "PASS" : "FAIL");
+    printf("%s tabletop demo skips opening at its open threshold and closes with one target\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
-    unsigned normal_writes = sim_arm_write_count();
     const servo_t grip = { PORT_UART_GRIP, SERVO_SCS, SERVO_ID_GRIP };
     const servo_t shoulder = { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_SHOULDER };
     uint8_t gr = 1, sh = 0;
@@ -289,6 +308,7 @@ static int run_arm_demo_tests(bool verbose)
     printf("%s tabletop demo releases gripper but keeps arm supported\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
 
+    const int insufficient_close_bias = ARM_CYCLE_DEMO_CLOSE_TOL + 1;
     for (unsigned i = 0; i < 3; i++) {
         sim_init(&cfg);
         sys_init();
@@ -296,13 +316,16 @@ static int run_arm_demo_tests(bool verbose)
         start = plan;
         start.grip_open = 807;
         sim_arm_fixture(&start, false);
-        sim_arm_grip_bias(i == 1 ? 34 : 31, i == 2 ? 36 : 15);
+        sim_arm_grip_bias(i == 1 ? insufficient_open_bias : open_bias,
+                          i == 2 ? insufficient_close_bias : 35);
         result = arm_cycle_demo_run(&plan);
         if (i == 0) {
-            pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, 796);
+            pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open + open_bias, true);
         } else {
-            pass = result == ARM_CYCLE_RECOVERED_HOME &&
-                   cycle_at_pose(&plan.pick_above, i == 1 ? 799 : 849);
+            pass = result == ARM_CYCLE_TIMEOUT &&
+                   cycle_pose_reached(i == 1 ? &plan.pick_above : &plan.pick,
+                                      i == 1 ? plan.grip_open + insufficient_open_bias :
+                                               plan.grip_dry_close - insufficient_close_bias, true);
         }
         printf("%s tabletop feedback case %u (result=%d)\n", pass ? "PASS" : "FAIL", i, (int)result);
         if (!pass) failed++;
@@ -314,9 +337,43 @@ static int run_arm_demo_tests(bool verbose)
     sim_arm_fixture(&plan, false);
     sim_arm_fault_window(SIM_ARM_OVERLOAD, SERVO_ID_GRIP, 2000, 2100);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open) &&
-           sim_arm_write_count() > normal_writes + ARM_CYCLE_SERVOS;
-    printf("%s tabletop demo recovers from transient gripper overload and finishes\n", pass ? "PASS" : "FAIL");
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
+    printf("%s tabletop demo tolerates a brief gripper output spike\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    sim_arm_grip_bias(0, 35);
+    sim_arm_grip_load_on_lift(&plan, ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH - 25);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && sim_arm_grip_command_at_yaw(0) == plan.grip_dry_close &&
+           cycle_pose_reached(&plan.place_above, plan.grip_open, true);
+    printf("%s tabletop demo keeps its tighter close target during lift\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    sim_arm_grip_bias(0, 35);
+    sim_arm_grip_load_on_lift(&plan, ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH + 25);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_GRIP_LOAD && sim_arm_grip_command_at_yaw(0) == -1;
+    printf("%s tabletop demo stops on sustained gripper overload\n", pass ? "PASS" : "FAIL");
+    if (!pass) failed++;
+
+    sim_init(&cfg);
+    sys_init();
+    sys_set_abort(false);
+    sim_arm_fixture(&plan, false);
+    const int contact = plan.grip_dry_close - 52; /* 实机 980 合到 928，输出 810。 */
+    sim_arm_grip_contact_at(contact);
+    result = arm_cycle_demo_run(&plan);
+    pass = result == ARM_CYCLE_OK && sim_arm_grip_command_at_yaw(0) == plan.grip_dry_close - 4 &&
+           cycle_pose_reached(&plan.place_above, plan.grip_open, true);
+    printf("%s tabletop demo holds its grip across a lost feedback frame and opens at placement\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
 
     sim_init(&cfg);
@@ -326,7 +383,7 @@ static int run_arm_demo_tests(bool verbose)
     start.pick_above = (arm_cycle_pose_t){ {2717, 3191, 2859, 915} };
     sim_arm_fixture(&start, false);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
     printf("%s tabletop demo starts from a known interrupted transfer\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
 
@@ -338,7 +395,7 @@ static int run_arm_demo_tests(bool verbose)
     start.grip_open = 875;
     sim_arm_fixture(&start, false);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
     printf("%s tabletop demo starts from real interrupted lift pose\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
 
@@ -365,7 +422,7 @@ static int run_arm_demo_tests(bool verbose)
     sim_arm_fixture(&start, false);
     sim_arm_pitch_bias_at(plan.place_above.raw[3], 10);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
     printf("%s tabletop demo recovers from taught place above with wrist lag (result=%d)\n",
            pass ? "PASS" : "FAIL", (int)result);
     if (!pass) failed++;
@@ -378,8 +435,13 @@ static int run_arm_demo_tests(bool verbose)
     lag_plan.place_above.raw[3] -= 10; /* 要求实际移动腕部，才能注入持续的跟踪偏差。 */
     sim_arm_pitch_bias_at(lag_plan.place_above.raw[3], 17);
     result = arm_cycle_demo_run(&lag_plan);
-    pass = result == ARM_CYCLE_RECOVERED_HOME && cycle_at_pose(&plan.pick_above, plan.grip_dry_close);
-    printf("%s tabletop demo returns home when place extension misses repeatedly (result=%d)\n",
+    int stopped_grip = -1;
+    pass = servo_read_pos(&grip, &stopped_grip) == 0 &&
+           servo_read_byte(&grip, SREG_TORQUE, &gr) == 0 && gr == 0 &&
+           stopped_grip >= plan.grip_dry_close - ARM_CYCLE_DEMO_CLOSE_TOL &&
+           stopped_grip <= plan.max[4] && result == ARM_CYCLE_TIMEOUT &&
+           sim_arm_grip_command_at_yaw(2) == -1;
+    printf("%s tabletop demo stops at a failed place extension without replay (result=%d)\n",
            pass ? "PASS" : "FAIL", (int)result);
     if (!pass) failed++;
 
@@ -392,8 +454,8 @@ static int run_arm_demo_tests(bool verbose)
     sim_arm_fixture(&start, false);
     sim_arm_fault_window(SIM_ARM_HOT, SERVO_ID_SHOULDER, 0, 600);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
-    printf("%s tabletop demo waits for shoulder cooling and recovers from place-side pause (result=%d)\n",
+    pass = result == ARM_CYCLE_AXIS_HOT && sim_arm_write_count() == 0;
+    printf("%s tabletop demo waits for a fresh start after detecting a hot shoulder (result=%d)\n",
            pass ? "PASS" : "FAIL", (int)result);
     if (!pass) failed++;
 
@@ -403,7 +465,7 @@ static int run_arm_demo_tests(bool verbose)
     sim_arm_fixture(&start, false);
     sim_arm_fault(SIM_ARM_TEMP_SPIKE, SERVO_ID_YAW, 0);
     result = arm_cycle_demo_run(&plan);
-    pass = result == ARM_CYCLE_OK && cycle_at_pose(&plan.pick_above, plan.grip_open);
+    pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
     printf("%s tabletop demo verifies a temperature spike before stopping (result=%d)\n",
            pass ? "PASS" : "FAIL", (int)result);
     if (!pass) failed++;
@@ -689,7 +751,7 @@ static int run_arm_button_tests(void)
     sys_wait_ms(120);
     console_poll_arm_buttons();
     unsigned writes = sim_arm_write_count();
-    pass = writes > 0 && cycle_at_pose(&p.pick_above, p.grip_open);
+    pass = writes > 0 && cycle_pose_reached(&p.place_above, p.grip_open, true);
     printf("%s new KEY0 press runs full demo\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
     sys_wait_ms(50);

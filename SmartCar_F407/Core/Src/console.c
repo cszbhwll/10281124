@@ -217,12 +217,11 @@ static void run_arm_cycle(bool demo, bool dry)
     sys_key_resync(PORT_KEY_ZONE);
     s_test_active = false;
     if (result == ARM_CYCLE_OK) {
-        if (demo) LOG("桌面演示完成，已回到取料上方，可直接再运行一次");
+        if (demo) LOG("取放完成，夹爪已张开，机械臂停在放料上方");
         else LOG("单次取放动作结束，机械臂停在放料上方并保持力矩");
     }
     else if (result == ARM_CYCLE_UNCALIBRATED) LOG("未完成对应实机标定，未下发动作");
     else if (result == ARM_CYCLE_BAD_PLAN) LOG("示教姿态、限位或夹爪参数不合法，未下发动作");
-    else if (result == ARM_CYCLE_RECOVERED_HOME) LOG("桌面演示重试仍未完成，已自动回到取料上方并待机");
     else if (demo && result == ARM_CYCLE_STOPPED) LOG("已停止，等待下一次按键");
     else if (demo && result == ARM_CYCLE_BAD_START) LOG("无法从当前位置确认示教路线，已停止");
     else if (result == ARM_CYCLE_BAD_START) LOG("起点不对或舵机仍在动；未下发本段动作");

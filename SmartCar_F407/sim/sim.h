@@ -63,6 +63,9 @@ int sim_arm_first_grip_move(void);
 void sim_arm_grip_temperature(uint8_t celsius);
 void sim_arm_pitch_bias_at(int goal, int counts);
 bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before);
+int sim_arm_grip_command_at_yaw(unsigned i);
+void sim_arm_grip_contact_at(int raw);
+void sim_arm_grip_load_on_lift(const arm_cycle_plan_t *plan, int output);
 
 /* port_sim.c 调用 */
 void  sim_i2c_write(uint8_t addr, uint8_t reg, const uint8_t *d, uint16_t n);

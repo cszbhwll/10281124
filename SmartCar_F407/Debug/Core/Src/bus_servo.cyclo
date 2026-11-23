@@ -9,8 +9,8 @@
 ../Core/Src/bus_servo.c:123:5:servo_read_pos	2
 ../Core/Src/bus_servo.c:133:5:servo_read_byte	2
 ../Core/Src/bus_servo.c:140:5:servo_read_motion	2
-../Core/Src/bus_servo.c:153:5:servo_read_limits	2
-../Core/Src/bus_servo.c:163:5:servo_read_sc_limits	2
-../Core/Src/bus_servo.c:168:5:servo_set_id	2
-../Core/Src/bus_servo.c:185:5:servo_define_middle	2
-../Core/Src/bus_servo.c:198:5:servo_sync_write_pos	4
+../Core/Src/bus_servo.c:154:5:servo_read_limits	2
+../Core/Src/bus_servo.c:164:5:servo_read_sc_limits	2
+../Core/Src/bus_servo.c:169:5:servo_set_id	2
+../Core/Src/bus_servo.c:186:5:servo_define_middle	2
+../Core/Src/bus_servo.c:199:5:servo_sync_write_pos	4
