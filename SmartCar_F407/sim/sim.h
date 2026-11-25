@@ -58,6 +58,7 @@ void sim_arm_fault(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms);
 void sim_arm_fault_window(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms, uint32_t until_ms);
 unsigned sim_arm_write_count(void);
 bool sim_arm_placed(const arm_cycle_pose_t *pose);
+bool sim_arm_last_release_pose(arm_cycle_pose_t *pose);
 void sim_arm_grip_bias(int opening, int closing);  /* 两个方向各自少走的格数 */
 int sim_arm_first_grip_move(void);
 void sim_arm_grip_temperature(uint8_t celsius);
@@ -72,6 +73,7 @@ void  sim_i2c_write(uint8_t addr, uint8_t reg, const uint8_t *d, uint16_t n);
 int   sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n);
 void  sim_uart_tx(int ch, const uint8_t *d, uint16_t n);
 int   sim_uart_rx(int ch, uint8_t *out);
+void  sim_console_feed(const char *s);
 void  sim_vision_feed(const char *wire);  /* 测试：将相机报文输入模拟串口 */
 void  sim_keys_reset(void);
 void  sim_key_down_between(int key, uint32_t first_ms, uint32_t last_ms);

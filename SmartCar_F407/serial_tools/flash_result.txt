@@ -1,23 +1,25 @@
-22:36:58  COM5 not found, using COM7 (the board's USB-serial port)
-22:37:00  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  99840 bytes
-22:37:02  bootloader OK (boot line RTS=True, reset line DTR=False)
-22:37:02  chip id 0x413 (0x413 = STM32F405/407)
-22:37:02  erasing flash (about 10-30 s) ...
-22:37:20  erase done
-22:37:21  written 8192 / 99840 bytes
-22:37:22  written 16384 / 99840 bytes
-22:37:23  written 24576 / 99840 bytes
-22:37:24  written 32768 / 99840 bytes
-22:37:26  written 40960 / 99840 bytes
-22:37:27  written 49152 / 99840 bytes
-22:37:28  written 57344 / 99840 bytes
-22:37:29  written 65536 / 99840 bytes
-22:37:30  written 73728 / 99840 bytes
-22:37:31  written 81920 / 99840 bytes
-22:37:32  written 90112 / 99840 bytes
-22:37:34  written 98304 / 99840 bytes
-22:37:34  write done, 99840 bytes
-22:37:47  verify OK
-22:37:50  program started. First output from the board:
+19:05:07  COM5 not found, using COM8 (the board's USB-serial port)
+19:05:08  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  119040 bytes
+19:05:11  bootloader OK (boot line RTS=True, reset line DTR=False)
+19:05:11  chip id 0x413 (0x413 = STM32F405/407)
+19:05:11  erasing flash (about 10-30 s) ...
+19:05:29  erase done
+19:05:30  written 8192 / 119040 bytes
+19:05:31  written 16384 / 119040 bytes
+19:05:32  written 24576 / 119040 bytes
+19:05:33  written 32768 / 119040 bytes
+19:05:34  written 40960 / 119040 bytes
+19:05:36  written 49152 / 119040 bytes
+19:05:37  written 57344 / 119040 bytes
+19:05:38  written 65536 / 119040 bytes
+19:05:39  written 73728 / 119040 bytes
+19:05:40  written 81920 / 119040 bytes
+19:05:41  written 90112 / 119040 bytes
+19:05:42  written 98304 / 119040 bytes
+19:05:44  written 106496 / 119040 bytes
+19:05:45  written 114688 / 119040 bytes
+19:05:45  write done, 119040 bytes
+19:06:00  verify OK
+19:06:03  program started. First output from the board:
 
-22:37:50  DONE
+19:06:03  DONE

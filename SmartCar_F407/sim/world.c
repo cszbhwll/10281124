@@ -48,6 +48,8 @@ static uint8_t s_arm_grip_temp;
 static int s_arm_pitch_bias_goal, s_arm_pitch_bias;
 static struct { int target, grip_command; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
 static unsigned s_arm_yaw_count;
+static arm_cycle_pose_t s_arm_release_pose;
+static bool s_arm_release_seen;
 
 /* ---------- 物料 ---------- */
 typedef enum { M_NONE, M_TT, M_FIELD, M_SLOT, M_GRIP, M_FALLEN } mloc_t;
@@ -223,6 +225,7 @@ void sim_init(const sim_cfg_t *cfg)
     s_arm_grip_temp = 23;
     s_arm_pitch_bias = 0;
     s_arm_yaw_count = 0;
+    s_arm_release_seen = false;
     const char *err;
     if (!task_parse(C.task, &T, &err)) { fprintf(stderr, "sim: bad task %s\n", err); exit(2); }
     memset(M, 0, sizeof M);
@@ -289,6 +292,7 @@ void sim_arm_fixture(const arm_cycle_plan_t *plan, bool material)
     int pitch = plan->pick_above.raw[3];
     sc[SIM_PITCH] = (sv_t){ .pos = (float)pitch, .goal = pitch };
     sc[SIM_GRIP] = (sv_t){ .pos = (float)plan->grip_open, .goal = plan->grip_open };
+    s_arm_grip_command = plan->grip_open;
     if (material) {
         vec3_t p = sim_arm_point(&plan->pick);
         point_t f = robot_to_field(P, p.x, p.y);
@@ -343,6 +347,13 @@ void sim_arm_grip_contact_at(int raw)
 int sim_arm_grip_command_at_yaw(unsigned i)
 {
     return i < s_arm_yaw_count ? s_arm_yaw_trace[i].grip_command : -1;
+}
+
+bool sim_arm_last_release_pose(arm_cycle_pose_t *pose)
+{
+    if (!s_arm_release_seen) return false;
+    *pose = s_arm_release_pose;
+    return true;
 }
 
 bool sim_arm_placed(const arm_cycle_pose_t *pose)
@@ -574,7 +585,12 @@ static void servo_packet(int ch, const uint8_t *b, int n)
             if (grip && sv->torque && goal > sv->pos &&
                 goal > (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) grip_close(goal);
             else if (grip && sv->torque && goal < sv->pos &&
-                     goal <= (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) grip_open();
+                     goal <= (GRIP_RAW_OPEN + GRIP_RAW_CLOSE) / 2) {
+                for (int j = 0; j < 3; j++) s_arm_release_pose.raw[j] = (int)lroundf(st[j + 1].pos);
+                s_arm_release_pose.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
+                s_arm_release_seen = true;
+                grip_open();
+            }
         }
         servo_reply(ch, id, NULL, 0);
     }
@@ -609,6 +625,7 @@ void sim_uart_tx(int ch, const uint8_t *d, uint16_t n)
 
 /* ---------- 视觉 ---------- */
 void sim_vision_feed(const char *s) { q_put(PORT_UART_VISION, (const uint8_t *)s, (int)strlen(s)); }
+void sim_console_feed(const char *s) { q_put(PORT_UART_LOG, (const uint8_t *)s, (int)strlen(s)); }
 
 static void vision_step(void)
 {
