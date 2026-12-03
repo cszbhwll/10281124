@@ -1,0 +1,744 @@
+[  0.010] acycle demo: home before start
+
+[  0.096] home: waypoint 0 yaw=3791
+
+[  0.200] [屏幕] ---+---+ | ---+--- | G0 P0 | BOOT
+
+[  0.869] acycle: 1/8 open grip_target=400
+
+[  4.481] acycle: open step grip_target=653 actual=653 load=0 temp=23 moving=0
+
+[  6.943] acycle: open settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[  7.105] acycle: 2/8 pick descend
+
+[  7.788] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  9.660] acycle: close settled grip_target=750 actual=735 load=0 temp=23 moving=0
+
+[  9.660] acycle: 4/8 lift
+
+[ 10.203] acycle: 5/8 transfer
+
+[ 10.203] acycle: pick-side retract waypoint
+
+[ 10.840] acycle: retract at pick side
+
+[ 12.213] acycle: yaw 1/1 -> 1642
+
+[ 14.343] acycle: extend at place side
+
+[ 14.677] acycle: 6/8 place descend
+
+[ 14.965] acycle: 7/8 release grip_target=400
+
+[ 18.247] acycle: release settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[ 18.409] acycle: 8/8 retract
+
+PASS continuous tabletop demo (yaw writes 2 out / 0 back, 1 retargeted in motion, result=0)
+PASS tabletop demo holds its close target through transfer and opens at the destination
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=412)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.645] acycle: close settled grip_target=750 actual=735 load=0 temp=23 moving=0
+
+[  2.645] acycle: 4/8 lift
+
+[  3.188] acycle: 5/8 transfer
+
+[  3.188] acycle: pick-side retract waypoint
+
+[  3.825] acycle: retract at pick side
+
+[  5.198] acycle: yaw 1/1 -> 1642
+
+[  7.328] acycle: extend at place side
+
+[  7.662] acycle: 6/8 place descend
+
+[  7.950] acycle: 7/8 release grip_target=400
+
+[ 11.232] acycle: release settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[ 11.394] acycle: 8/8 retract
+
+PASS tabletop demo skips opening at its open threshold and closes with one target
+PASS tabletop demo releases gripper but keeps arm supported
+[  0.010] acycle demo: home before start
+
+[  0.020] acycle: no home route at yaw=3788 shoulder=1173 elbow=155 wrist=872
+
+[  0.106] home: move arm to pick above
+
+[  2.551] acycle: 1/8 open grip_target=400
+
+[  5.653] acycle: open settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[  5.815] acycle: 2/8 pick descend
+
+[  6.498] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2301,2284,119)
+[  8.370] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[  8.370] acycle: 4/8 lift
+
+[  8.913] acycle: 5/8 transfer
+
+[  8.913] acycle: pick-side retract waypoint
+
+[  9.550] acycle: retract at pick side
+
+[ 10.923] acycle: yaw 1/1 -> 1642
+
+[ 13.053] acycle: extend at place side
+
+[ 13.387] acycle: 6/8 place descend
+
+[ 13.675] acycle: 7/8 release grip_target=400
+
+[ 16.777] acycle: release settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[ 16.939] acycle: 8/8 retract
+
+PASS automatic home regression 0 (result=0)
+[  0.010] acycle demo: home before start
+
+[  0.020] acycle: no home route at yaw=1642 shoulder=1173 elbow=155 wrist=872
+
+[  0.106] home: raise arm before turning
+
+[  3.174] home: rotate base to 3791
+
+[  5.314] home: move arm to pick above
+
+[  7.076] acycle: 1/8 open grip_target=400
+
+[ 10.178] acycle: open settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[ 10.340] acycle: 2/8 pick descend
+
+[ 11.023] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[ 12.895] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[ 12.895] acycle: 4/8 lift
+
+[ 13.438] acycle: 5/8 transfer
+
+[ 13.438] acycle: pick-side retract waypoint
+
+[ 14.075] acycle: retract at pick side
+
+[ 15.448] acycle: yaw 1/1 -> 1642
+
+[ 17.578] acycle: extend at place side
+
+[ 17.912] acycle: 6/8 place descend
+
+[ 18.200] acycle: 7/8 release grip_target=400
+
+[ 21.302] acycle: release settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[ 21.464] acycle: 8/8 retract
+
+PASS automatic home regression 1 (result=0)
+[  0.010] acycle demo: home before start
+
+[  0.096] home: waypoint 2 yaw=3791
+
+[  2.226] home: waypoint 1 yaw=3790
+
+[  3.553] home: waypoint 0 yaw=3791
+
+[  4.048] acycle: 1/8 open grip_target=400
+
+[  7.150] acycle: open settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[  7.312] acycle: 2/8 pick descend
+
+[  7.995] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  9.867] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[  9.867] acycle: 4/8 lift
+
+[ 10.410] acycle: 5/8 transfer
+
+[ 10.410] acycle: pick-side retract waypoint
+
+[ 11.047] acycle: retract at pick side
+
+[ 12.420] acycle: yaw 1/1 -> 1642
+
+[ 14.550] acycle: extend at place side
+
+[ 14.884] acycle: 6/8 place descend
+
+[ 15.172] acycle: 7/8 release grip_target=400
+
+[ 18.274] acycle: release settled grip_target=400 actual=407 load=0 temp=23 moving=0
+
+[ 18.436] acycle: 8/8 retract
+
+PASS automatic home regression 2 (result=0)
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  3.722] acycle: open step grip_target=457 actual=457 load=0 temp=23 moving=0
+
+[  4.204] acycle: open settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[  4.366] acycle: 2/8 pick descend
+
+[  5.049] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  6.921] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[  6.921] acycle: 4/8 lift
+
+[  7.464] acycle: 5/8 transfer
+
+[  7.464] acycle: pick-side retract waypoint
+
+[  8.101] acycle: retract at pick side
+
+[  9.474] acycle: yaw 1/1 -> 1642
+
+[ 11.604] acycle: extend at place side
+
+[ 11.938] acycle: 6/8 place descend
+
+[ 12.226] acycle: 7/8 release grip_target=400
+
+[ 15.298] acycle: release settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[ 15.460] acycle: 8/8 retract
+
+PASS tabletop feedback case 0 (result=0)
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  3.722] acycle: open step grip_target=457 actual=457 load=0 temp=23 moving=0
+
+[  4.414] acycle: open step grip_target=400 actual=413 load=0 temp=23 moving=0
+
+[  4.414] acycle: open timeout grip_target=400 actual=413 load=0 temp=23 moving=0
+
+[  4.414] acycle: stopped at open (6)
+
+PASS tabletop feedback case 1 (result=6)
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  3.722] acycle: open step grip_target=457 actual=457 load=0 temp=23 moving=0
+
+[  4.204] acycle: open settled grip_target=400 actual=410 load=0 temp=23 moving=0
+
+[  4.366] acycle: 2/8 pick descend
+
+[  5.049] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  6.921] acycle: close step grip_target=750 actual=709 load=0 temp=23 moving=0
+
+[  6.921] acycle: close timeout grip_target=750 actual=709 load=0 temp=23 moving=0
+
+[  6.921] acycle: stopped at close (6)
+
+PASS tabletop feedback case 2 (result=6)
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=400)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.705] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[  2.705] acycle: 4/8 lift
+
+[  3.248] acycle: 5/8 transfer
+
+[  3.248] acycle: pick-side retract waypoint
+
+[  3.885] acycle: retract at pick side
+
+[  5.258] acycle: yaw 1/1 -> 1642
+
+[  7.388] acycle: extend at place side
+
+[  7.722] acycle: 6/8 place descend
+
+[  8.010] acycle: 7/8 release grip_target=400
+
+[ 11.532] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 11.532] acycle: 8/8 retract
+
+PASS tabletop demo tolerates a brief gripper output spike
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=400)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.705] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[  2.705] acycle: 4/8 lift
+
+[  3.248] acycle: 5/8 transfer
+
+[  3.248] acycle: pick-side retract waypoint
+
+[  3.885] acycle: retract at pick side
+
+[  5.258] acycle: yaw 1/1 -> 1642
+
+[  7.388] acycle: extend at place side
+
+[  7.722] acycle: 6/8 place descend
+
+[  8.010] acycle: 7/8 release grip_target=400
+
+[ 11.202] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 11.202] acycle: 8/8 retract
+
+PASS tabletop demo keeps its tighter close target during lift
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=400)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.705] acycle: close settled grip_target=750 actual=715 load=0 temp=23 moving=0
+
+[  2.705] acycle: 4/8 lift
+
+    [模拟] 空夹：夹持点(2298,2283,121)
+[  2.790] acycle: lift keep gripping target=738 actual=715 output=925
+
+[  3.198] acycle: stopped at lift (8)
+
+PASS tabletop demo stops on sustained gripper overload
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=400)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.705] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+
+[  2.705] acycle: 4/8 lift
+
+[  2.755] acycle: ID 4 feedback restored, first status=-1
+
+[  3.238] acycle: 5/8 transfer
+
+[  3.238] acycle: pick-side retract waypoint
+
+[  3.875] acycle: retract at pick side
+
+[  5.248] acycle: yaw 1/1 -> 1642
+
+[  7.378] acycle: extend at place side
+
+[  7.712] acycle: 6/8 place descend
+
+[  8.000] acycle: 7/8 release grip_target=400
+
+[ 11.192] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 11.192] acycle: 8/8 retract
+
+PASS tabletop demo holds the calibrated contact and opens at placement
+[  0.010] acycle demo: home before start
+
+[  0.096] home: waypoint 2 yaw=3791
+
+[  1.212] home: waypoint 1 yaw=3790
+
+[  2.539] home: waypoint 0 yaw=3791
+
+[  3.034] acycle: 1/8 open grip_target=400
+
+[  3.044] acycle: gripper already open (pos=400)
+
+[  3.044] acycle: 2/8 pick descend
+
+[  3.727] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  5.629] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[  5.629] acycle: 4/8 lift
+
+[  6.172] acycle: 5/8 transfer
+
+[  6.172] acycle: pick-side retract waypoint
+
+[  6.809] acycle: retract at pick side
+
+[  8.182] acycle: yaw 1/1 -> 1642
+
+[ 10.312] acycle: extend at place side
+
+[ 10.646] acycle: 6/8 place descend
+
+[ 10.934] acycle: 7/8 release grip_target=400
+
+[ 14.456] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 14.456] acycle: 8/8 retract
+
+PASS tabletop demo starts from a known interrupted transfer
+[  0.010] acycle demo: home before start
+
+[  0.020] acycle: no home route at yaw=3791 shoulder=1669 elbow=2158 wrist=819
+
+[  0.106] home: move arm to pick above
+
+[  0.350] acycle: 1/8 open grip_target=400
+
+[  3.962] acycle: open step grip_target=525 actual=525 load=0 temp=23 moving=0
+
+[  5.224] acycle: open settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[  5.224] acycle: 2/8 pick descend
+
+[  5.907] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  7.809] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[  7.809] acycle: 4/8 lift
+
+[  8.352] acycle: 5/8 transfer
+
+[  8.352] acycle: pick-side retract waypoint
+
+[  8.989] acycle: retract at pick side
+
+[ 10.362] acycle: yaw 1/1 -> 1642
+
+[ 12.492] acycle: extend at place side
+
+[ 12.826] acycle: 6/8 place descend
+
+[ 13.114] acycle: 7/8 release grip_target=400
+
+[ 16.636] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 16.636] acycle: 8/8 retract
+
+PASS tabletop demo starts from real interrupted lift pose
+[  0.010] acycle demo: home before start
+
+[  0.020] acycle: no home route at yaw=2717 shoulder=1719 elbow=2203 wrist=838
+
+[  0.106] home: raise arm before turning
+
+[  1.778] home: rotate base to 3791
+
+[  2.904] home: move arm to pick above
+
+[  4.666] acycle: 1/8 open grip_target=400
+
+[  4.676] acycle: gripper already open (pos=400)
+
+[  4.676] acycle: 2/8 pick descend
+
+[  5.359] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  7.261] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[  7.261] acycle: 4/8 lift
+
+[  7.804] acycle: 5/8 transfer
+
+[  7.804] acycle: pick-side retract waypoint
+
+[  8.441] acycle: retract at pick side
+
+[  9.814] acycle: yaw 1/1 -> 1642
+
+[ 11.944] acycle: extend at place side
+
+[ 12.278] acycle: 6/8 place descend
+
+[ 12.566] acycle: 7/8 release grip_target=400
+
+[ 16.088] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 16.088] acycle: 8/8 retract
+
+PASS tabletop demo homes before starting from an untaught pose
+[  0.010] acycle demo: home before start
+
+[  0.096] home: waypoint 3 yaw=1642
+
+[  0.430] home: waypoint 2 yaw=3791
+
+[  2.560] home: waypoint 1 yaw=3790
+
+[  3.887] home: waypoint 0 yaw=3791
+
+[  4.382] acycle: 1/8 open grip_target=400
+
+[  7.994] acycle: open step grip_target=449 actual=449 load=0 temp=23 moving=0
+
+[  8.506] acycle: open settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[  8.506] acycle: 2/8 pick descend
+
+[  9.189] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[ 11.091] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[ 11.091] acycle: 4/8 lift
+
+[ 11.634] acycle: 5/8 transfer
+
+[ 11.634] acycle: pick-side retract waypoint
+
+[ 12.271] acycle: retract at pick side
+
+[ 13.644] acycle: yaw 1/1 -> 1642
+
+[ 15.774] acycle: extend at place side
+
+[ 16.108] acycle: 6/8 place descend
+
+[ 16.396] acycle: 7/8 release grip_target=400
+
+[ 19.918] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 19.918] acycle: 8/8 retract
+
+PASS tabletop demo recovers from taught place above with wrist lag (result=0)
+[  0.010] acycle demo: home before start
+
+[  0.110] acycle: 1/8 open grip_target=400
+
+[  0.120] acycle: gripper already open (pos=400)
+
+[  0.120] acycle: 2/8 pick descend
+
+[  0.803] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[  2.705] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[  2.705] acycle: 4/8 lift
+
+[  3.248] acycle: 5/8 transfer
+
+[  3.248] acycle: pick-side retract waypoint
+
+[  3.885] acycle: retract at pick side
+
+[  5.258] acycle: yaw 1/1 -> 1642
+
+[  7.388] acycle: extend at place side
+
+[  9.173] acycle: transfer: extend timeout ID 5 target=900 actual=917 load=0 moving=0
+
+[  9.173] acycle: stopped at transfer: extend (6)
+
+PASS tabletop demo stops at a failed place extension without replay (result=6)
+[  0.010] acycle demo: home before start
+
+[  0.016] acycle: ID 2 temperature=55
+
+PASS tabletop demo waits for a fresh start after detecting a hot shoulder (result=13)
+[  0.010] acycle demo: home before start
+
+[  0.108] home: waypoint 3 yaw=1642
+
+[  0.286] home: waypoint 2 yaw=3791
+
+[  2.437] home: waypoint 1 yaw=3790
+
+[  3.780] home: waypoint 0 yaw=3791
+
+[  4.305] acycle: 1/8 open grip_target=400
+
+[  7.925] acycle: open step grip_target=526 actual=526 load=0 temp=23 moving=0
+
+[  9.219] acycle: open settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[  9.219] acycle: 2/8 pick descend
+
+[  9.914] acycle: 3/8 close grip_target=750
+
+    [模拟] 空夹：夹持点(2300,2283,119)
+[ 11.834] acycle: close settled grip_target=750 actual=750 load=0 temp=23 moving=0
+
+[ 11.834] acycle: 4/8 lift
+
+[ 12.392] acycle: 5/8 transfer
+
+[ 12.392] acycle: pick-side retract waypoint
+
+[ 13.033] acycle: retract at pick side
+
+[ 14.403] acycle: yaw 1/1 -> 1642
+
+[ 16.554] acycle: extend at place side
+
+[ 16.894] acycle: 6/8 place descend
+
+[ 17.180] acycle: 7/8 release grip_target=400
+
+[ 20.732] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+
+[ 20.732] acycle: 8/8 retract
+
+PASS tabletop demo verifies a temperature spike before stopping (result=0)
+[  0.010] acycle demo: home before start
+
+PASS tabletop demo refuses hot gripper without writes
+PASS boot home: already home, no writes
+[  0.096] home: waypoint 0 yaw=3791
+
+PASS boot home: lift from pick only
+[  0.096] home: waypoint 3 yaw=1642
+
+[  0.430] home: waypoint 2 yaw=3791
+
+[  2.560] home: waypoint 1 yaw=3790
+
+[  3.887] home: waypoint 0 yaw=3791
+
+PASS boot home: return from place above only
+[  0.020] boot home: wrist backoff 1007 -> 991
+
+[  0.428] boot home: wrist backoff result=0; torque released
+
+[  0.438] acycle: no home route at yaw=3791 shoulder=3697 elbow=2204 wrist=991
+
+[  0.524] home: step 1/11 shoulder=3518 wrist=978
+
+[  0.768] home: step 2/11 shoulder=3338 wrist=964
+
+[  1.012] home: step 3/11 shoulder=3158 wrist=950
+
+[  1.256] home: step 4/11 shoulder=2978 wrist=936
+
+[  1.500] home: step 5/11 shoulder=2798 wrist=922
+
+[  1.744] home: step 6/11 shoulder=2619 wrist=908
+
+[  1.988] home: step 7/11 shoulder=2439 wrist=894
+
+[  2.232] home: step 8/11 shoulder=2259 wrist=880
+
+[  2.476] home: step 9/11 shoulder=2079 wrist=866
+
+[  2.720] home: step 10/11 shoulder=1899 wrist=852
+
+[  2.964] home: step 11/11 shoulder=1719 wrist=838
+
+PASS boot home: wrist backs off and homes from the clear pose
+PASS boot home: reject wider wrist limit overrun
+[  0.096] home: waypoint 0 yaw=3791
+
+PASS boot home interruption case 0 (result=0)
+[  0.096] home: waypoint 1 yaw=3790
+
+[  0.779] home: waypoint 0 yaw=3791
+
+PASS boot home interruption case 1 (result=0)
+[  0.096] home: waypoint 2 yaw=3791
+
+[  1.212] home: waypoint 1 yaw=3790
+
+[  2.539] home: waypoint 0 yaw=3791
+
+PASS boot home interruption case 2 (result=0)
+[  0.096] home: waypoint 4 yaw=1642
+
+[  0.292] home: waypoint 3 yaw=1642
+
+[  0.626] home: waypoint 2 yaw=3791
+
+[  2.756] home: waypoint 1 yaw=3790
+
+[  4.083] home: waypoint 0 yaw=3791
+
+PASS boot home interruption case 3 (result=0)
+[  0.020] acycle: no home route at yaw=2717 shoulder=2601 elbow=2569 wrist=877
+
+PASS boot home interruption case 4 (result=3)
+[  0.020] acycle: no home route at yaw=3790 shoulder=3697 elbow=2204 wrist=995
+
+[  0.106] home: step 1/11 shoulder=3518 wrist=981
+
+[  0.350] home: step 2/11 shoulder=3338 wrist=967
+
+[  0.594] home: step 3/11 shoulder=3158 wrist=953
+
+[  0.838] home: step 4/11 shoulder=2978 wrist=938
+
+[  1.082] home: step 5/11 shoulder=2798 wrist=924
+
+[  1.326] home: step 6/11 shoulder=2619 wrist=910
+
+[  1.570] home: step 7/11 shoulder=2439 wrist=896
+
+[  1.814] home: step 8/11 shoulder=2259 wrist=881
+
+[  2.058] home: step 9/11 shoulder=2079 wrist=867
+
+[  2.302] home: step 10/11 shoulder=1899 wrist=853
+
+[  2.546] home: step 11/11 shoulder=1719 wrist=838
+
+PASS boot home interruption case 5 (result=0)
+[  0.020] acycle: no home route at yaw=2790 shoulder=2100 elbow=2480 wrist=760
+
+[  0.106] home: raise arm before turning
+
+[  1.364] home: rotate base to 3791
+
+[  2.421] home: move arm to pick above
+
+PASS explicit home from a new valid pose (result=0)

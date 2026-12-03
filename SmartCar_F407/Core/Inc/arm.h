@@ -51,6 +51,8 @@ typedef struct {
     int transfer_joint[ARM_CYCLE_AXES - 1];  /* 收臂高位的肩/肘/腕；底座单独回转 */
     bool use_pick_retract_via;
     arm_cycle_pose_t pick_retract_via;        /* 取料侧收臂中间姿态 */
+    bool use_place_retract_via;
+    arm_cycle_pose_t place_retract_via;       /* 放料侧伸臂中间姿态 */
     bool demo_grip_feedback;                 /* 仅桌面演示：空载上沿 1 格和夹爪实测容差 */
     bool recovery_checks;                    /* 归位时复核已示教路线和各关节输出 */
     int min[ARM_CYCLE_SERVOS], max[ARM_CYCLE_SERVOS];
@@ -68,7 +70,9 @@ typedef enum {
 /* 从取料上方启动，放下后撤到放料上方。dry 时不把空载开合判为夹到物料。 */
 arm_cycle_result_t arm_cycle_run(const arm_cycle_plan_t *plan, bool dry);
 arm_cycle_plan_t arm_cycle_configured_plan(bool demo);
-/* 桌面空载演示：接受取料位或上方为起点；结束后自动返回取料上方。 */
+/* 地面与指定盒子间的示教路线，box 为现场盒号 1~3。 */
+bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_t *plan);
+/* 示教演示先归位，结束后停在目标放料位上方。 */
 arm_cycle_result_t arm_cycle_demo_run(const arm_cycle_plan_t *plan);
 /* 仅从已示教的起点回到取料上方，不执行取放，不驱动夹爪。 */
 arm_cycle_result_t arm_cycle_demo_home(const arm_cycle_plan_t *plan);

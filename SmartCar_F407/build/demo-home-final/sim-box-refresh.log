@@ -1,0 +1,61 @@
+PASS dry             result=0 elapsed=6720ms writes=28 placed=0
+PASS loaded          result=0 elapsed=5760ms writes=28 placed=1
+PASS no object       result=7 elapsed=2412ms writes=15 placed=0
+PASS offline before  result=4 elapsed=7ms writes=0 placed=0
+PASS offline during  result=4 elapsed=130ms writes=14 placed=0
+PASS stalled pitch   result=6 elapsed=2040ms writes=16 placed=0
+PASS serial stop     result=9 elapsed=121ms writes=16 placed=0
+PASS wrong start     result=3 elapsed=14ms writes=0 placed=0
+PASS bad waypoint    result=2 elapsed=0ms writes=0 placed=0
+PASS SC travel limit result=5 elapsed=2ms writes=0 placed=0
+PASS grip overload   result=8 elapsed=1722ms writes=15 placed=0
+PASS large direct turn blocked
+PASS invalid retract pose blocked
+PASS off-side retract waypoint blocked
+PASS retract-then-turn route (3 yaw segments)
+PASS continuous tabletop demo (yaw writes 2 out / 0 back, 1 retargeted in motion, result=0)
+PASS tabletop demo holds its close target through transfer and opens at the destination
+PASS tabletop demo skips opening at its open threshold and closes with one target
+PASS tabletop demo releases gripper but keeps arm supported
+PASS automatic home regression 0 (result=0)
+PASS automatic home regression 1 (result=0)
+PASS automatic home regression 2 (result=0)
+PASS tabletop feedback case 0 (result=0)
+PASS tabletop feedback case 1 (result=6)
+PASS tabletop feedback case 2 (result=6)
+PASS tabletop demo tolerates a brief gripper output spike
+PASS tabletop demo keeps its tighter close target during lift
+PASS tabletop demo stops on sustained gripper overload
+PASS tabletop demo holds the calibrated contact and opens at placement
+PASS tabletop demo starts from a known interrupted transfer
+PASS tabletop demo starts from real interrupted lift pose
+PASS tabletop demo homes before starting from an untaught pose
+PASS tabletop demo recovers from taught place above with wrist lag (result=0)
+PASS tabletop demo stops at a failed place extension without replay (result=6)
+PASS tabletop demo waits for a fresh start after detecting a hot shoulder (result=13)
+PASS tabletop demo verifies a temperature spike before stopping (result=0)
+PASS tabletop demo refuses hot gripper without writes
+PASS boot home: already home, no writes
+PASS boot home: lift from pick only
+PASS boot home: return from place above only
+PASS boot home: wrist backs off and homes from the clear pose
+PASS boot home: reject wider wrist limit overrun
+PASS boot home interruption case 0 (result=0)
+PASS boot home interruption case 1 (result=0)
+PASS boot home interruption case 2 (result=0)
+PASS boot home interruption case 3 (result=0)
+PASS boot home interruption case 4 (result=3)
+PASS boot home interruption case 5 (result=0)
+PASS explicit home from a new valid pose (result=0)
+PASS ground to box 1 (result=0, release=2610,2762,2860,923)
+PASS ground to box 2 (result=0, release=2167,2480,2673,877)
+PASS ground to box 3 (result=0, release=1584,2762,2858,920)
+PASS ground from box 1 (result=0, release=3789,1194,1849,710)
+PASS ground from box 2 (result=0, release=3789,1194,1849,710)
+PASS ground from box 3 (result=0, release=3789,1194,1849,710)
+PASS continuous manual targets for all five servos (3 yaw writes)
+PASS manual move declines a target past the physical servo limit
+PASS stopping a continuous manual move holds at the measured position
+PASS sfree all (all online)
+PASS sfree all (one axis offline)
+arm-cycle: 0 failed

@@ -125,8 +125,11 @@ static void help(void)
     LOG("snudge g <步数>     夹爪 SC09 慢慢转一小步（±60 以内，1024 步 = 300°）");
     LOG("snudge p <步数>     俯仰 SC09 ID 5 慢转（±20 以内）；sfree p 卸力");
     LOG("sfree <ID>          该 ST3215 卸力（可以用手掰）；sfree g 夹爪卸力");
+    LOG("sfree all           停稳并托住机械臂后，让五个舵机卸力并逐个确认");
 #if SERVO_TEST_MODE
-    LOG("acycle demo         桌面空载演示一次，结束回到取料上方；运行中可用 stop");
+    LOG("acycle demo         桌面空载演示一次，结束停在放料上方；运行中可用 stop");
+    LOG("acycle box <1~3>    从地面示教点夹取，送到指定盒子");
+    LOG("acycle unbox <1~3>  从指定盒子夹取，放回地面示教点");
     LOG("板载按键            KEY0 桌面演示，KEY1 归位，KEY2 停止");
     LOG("acycle dry|load     固定位置取放一次（须先标定）");
     LOG("astatus             读取最近一次取放结果和停在哪一步");
@@ -200,13 +203,20 @@ static void cmd_vcheck(int color)
 }
 
 #if SERVO_TEST_MODE
-static void run_arm_cycle(bool demo, bool dry)
+static void run_arm_cycle(bool demo, bool dry, unsigned box, bool to_ground)
 {
     if (port_key_down(PORT_KEY_AUX)) {
         LOG("KEY2 正按下，未下发动作");
         return;
     }
-    const arm_cycle_plan_t plan = arm_cycle_configured_plan(demo);
+    arm_cycle_plan_t plan;
+    if (box) {
+        if (!arm_cycle_configured_box_plan(box, to_ground, &plan)) return;
+        if (to_ground) LOG("%u 号盒取料 -> 地面", box);
+        else LOG("地面取料 -> %u 号盒", box);
+    } else {
+        plan = arm_cycle_configured_plan(demo);
+    }
     s_test_active = true;
     if (demo) port_led(0, true);
     arm_cycle_result_t result = demo ? arm_cycle_demo_run(&plan) : arm_cycle_run(&plan, dry);
@@ -217,7 +227,9 @@ static void run_arm_cycle(bool demo, bool dry)
     sys_key_resync(PORT_KEY_ZONE);
     s_test_active = false;
     if (result == ARM_CYCLE_OK) {
-        if (demo) LOG("取放完成，夹爪已张开，机械臂停在放料上方");
+        if (box && to_ground) LOG("%u 号盒物料放回地面的动作完成，机械臂停在地面放料位上方", box);
+        else if (box) LOG("%u 号盒取放动作完成，夹爪已张开，机械臂停在盒子上方", box);
+        else if (demo) LOG("取放完成，夹爪已张开，机械臂停在放料上方");
         else LOG("单次取放动作结束，机械臂停在放料上方并保持力矩");
     }
     else if (result == ARM_CYCLE_UNCALIBRATED) LOG("未完成对应实机标定，未下发动作");
@@ -267,9 +279,40 @@ void console_poll_arm_buttons(void)
     if (home) run_arm_home();
     else {
         LOG("KEY0：开始桌面空载演示");
-        run_arm_cycle(true, true);
+        run_arm_cycle(true, true, 0, false);
     }
 #endif
+}
+
+static void cmd_servo_free_all(void)
+{
+    static const servo_t servos[] = {
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_YAW },
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_SHOULDER },
+        { PORT_UART_SERVO_ST, SERVO_STS, SERVO_ID_ELBOW },
+        { PORT_UART_GRIP, SERVO_SCS, SERVO_ID_GRIP },
+        { PORT_UART_PITCH, SERVO_SCS, SERVO_ID_PITCH },
+    };
+    const unsigned count = sizeof servos / sizeof servos[0];
+    /* 先发完所有卸力指令，再读回；单轴失联不影响其余舵机。 */
+    for (unsigned i = 0; i < count; i++) {
+        servo_torque(&servos[i], false);
+        sys_wait_ms(2);
+    }
+    unsigned released = 0;
+    for (unsigned i = 0; i < count; i++) {
+        uint8_t torque;
+        if (servo_read_byte(&servos[i], SREG_TORQUE, &torque) != 0) {
+            LOG("sfree all: ID %u 无应答，卸力未确认", servos[i].id);
+        } else if (torque != 0) {
+            LOG("sfree all: ID %u 仍上力", servos[i].id);
+        } else {
+            released++;
+            LOG("sfree all: ID %u 已卸力", servos[i].id);
+        }
+        sys_wait_ms(2);
+    }
+    LOG("sfree all: %u/%u 已确认卸力", released, count);
 }
 
 static void execute(char *line)
@@ -350,11 +393,15 @@ static void execute(char *line)
         LOG("SMOVE DONE id=%u result=%d pos=%d", id, (int)result, actual);
     }
     else if (!strcmp(c, "acycle")) {
-        if (n != 2 || (strcmp(a[1], "demo") && strcmp(a[1], "dry") && strcmp(a[1], "load"))) {
-            LOG("用法：acycle demo（桌面空载）/ dry（已标定空载）/ load（带料）");
-            return;
+        if (n == 3 && (!strcmp(a[1], "box") || !strcmp(a[1], "unbox")) &&
+            a[2][0] >= '1' && a[2][0] <= '3' && !a[2][1]) {
+            run_arm_cycle(true, true, (unsigned)(a[2][0] - '0'), !strcmp(a[1], "unbox"));
+        } else if (n == 2 && (!strcmp(a[1], "demo") || !strcmp(a[1], "dry") || !strcmp(a[1], "load"))) {
+            run_arm_cycle(!strcmp(a[1], "demo"), !strcmp(a[1], "dry"), 0, false);
+        } else {
+            LOG("用法：acycle box <1~3>（地面到盒子）/ unbox <1~3>（盒子到地面）");
+            LOG("其他模式：acycle demo（桌面空载）/ dry（已标定空载）/ load（带料）");
         }
-        run_arm_cycle(!strcmp(a[1], "demo"), !strcmp(a[1], "dry"));
     }
 #endif
 #if SERVO_TEST_MODE && defined(STM32F407xx)
@@ -515,6 +562,10 @@ static void execute(char *line)
         sys_wait_ms(20);
         servo_read_pos(&s, &after);
         LOG("ST ID %u 中位校准%s：校准前读数 %d，校准后读数 %d（应接近 2048）", s.id, r == 0 ? "完成" : "可能失败", before, after);
+    }
+    else if (!strcmp(c, "sfree") && n >= 2 && !strcmp(a[1], "all")) {
+        if (n == 2) cmd_servo_free_all();
+        else LOG("用法：sfree all");
     }
     else if (!strcmp(c, "sfree") && n >= 2 && (!strcmp(a[1], "g") || !strcmp(a[1], "p"))) {
         bool pitch = a[1][0] == 'p';
