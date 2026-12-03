@@ -124,6 +124,7 @@ Section Cross References
     ground_drive.o(.text.reject) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.reject) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.ARM.exidx.text.reject) refers to ground_drive.o(.text.reject) for [Anonymous Symbol]
+    ground_drive.o(.text.stop) refers to ground_drive.o(.bss.sequence_active) for sequence_active
     ground_drive.o(.text.stop) refers to ground_drive.o(.bss.enabled) for enabled
     ground_drive.o(.text.stop) refers to ground_drive.o(.bss.running) for running
     ground_drive.o(.text.stop) refers to ground_drive.o(.bss.level) for level
@@ -145,7 +146,7 @@ Section Cross References
     ground_drive.o(.text.status) refers to ground_drive.o(.bss.goal) for goal
     ground_drive.o(.text.status) refers to ground_drive.o(.bss.level) for level
     ground_drive.o(.text.status) refers to motor_drv.o(.text.motor_drv_error_count) for motor_drv_error_count
-    ground_drive.o(.text.status) refers to ground_drive.o(.rodata.str1.1) for .L.str.36
+    ground_drive.o(.text.status) refers to ground_drive.o(.rodata.str1.1) for .L.str.37
     ground_drive.o(.text.status) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.text.status) refers to ground_drive.o(.bss.out) for out
     ground_drive.o(.text.status) refers to ground_drive.o(.bss.keys_armed) for keys_armed
@@ -165,6 +166,7 @@ Section Cross References
     ground_drive.o(.text.zero_outputs) refers to motor_drv.o(.text.motor_drv_set_pwm) for motor_drv_set_pwm
     ground_drive.o(.text.zero_outputs) refers to motor_drv.o(.text.motor_drv_set_speed) for motor_drv_set_speed
     ground_drive.o(.ARM.exidx.text.zero_outputs) refers to ground_drive.o(.text.zero_outputs) for [Anonymous Symbol]
+    ground_drive.o(.text.fault) refers to ground_drive.o(.bss.sequence_active) for sequence_active
     ground_drive.o(.text.fault) refers to ground_drive.o(.bss.enabled) for enabled
     ground_drive.o(.text.fault) refers to ground_drive.o(.bss.running) for running
     ground_drive.o(.text.fault) refers to ground_drive.o(.bss.locked) for locked
@@ -175,9 +177,10 @@ Section Cross References
     ground_drive.o(.text.fault) refers to ground_drive.o(.text.clear_input) for clear_input
     ground_drive.o(.text.fault) refers to port_stm32.o(.text.port_millis) for port_millis
     ground_drive.o(.text.fault) refers to ground_drive.o(.bss.last_retry) for last_retry
-    ground_drive.o(.text.fault) refers to ground_drive.o(.rodata.str1.1) for .L.str.47
+    ground_drive.o(.text.fault) refers to ground_drive.o(.rodata.str1.1) for .L.str.48
     ground_drive.o(.text.fault) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.ARM.exidx.text.fault) refers to ground_drive.o(.text.fault) for [Anonymous Symbol]
+    ground_drive.o(.text.setup_board) refers to ground_drive.o(.bss.sequence_active) for sequence_active
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.bss.have_counts) for have_counts
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.bss.ready) for ready
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.bss.enabled) for enabled
@@ -186,7 +189,7 @@ Section Cross References
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.text.inhibit_keys) for inhibit_keys
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.bss.out) for out
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.text.valid_config) for valid_config
-    ground_drive.o(.text.setup_board) refers to ground_drive.o(.rodata.str1.1) for .L.str.48
+    ground_drive.o(.text.setup_board) refers to ground_drive.o(.rodata.str1.1) for .L.str.49
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.setup_board) refers to motor_drv.o(.text.motor_drv_init) for motor_drv_init
     ground_drive.o(.text.setup_board) refers to ground_drive.o(.text.sample_counts) for sample_counts
@@ -198,7 +201,7 @@ Section Cross References
     ground_drive.o(.text.setup_board) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.ARM.exidx.text.setup_board) refers to ground_drive.o(.text.setup_board) for [Anonymous Symbol]
     ground_drive.o(.text.arm_once) refers to ground_drive.o(.bss.running) for running
-    ground_drive.o(.text.arm_once) refers to ground_drive.o(.rodata.str1.1) for .L.str.52
+    ground_drive.o(.text.arm_once) refers to ground_drive.o(.rodata.str1.1) for .L.str.53
     ground_drive.o(.text.arm_once) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.text.arm_once) refers to ground_drive.o(.bss.ready) for ready
     ground_drive.o(.text.arm_once) refers to ground_drive.o(.bss.locked) for locked
@@ -212,7 +215,7 @@ Section Cross References
     ground_drive.o(.ARM.exidx.text.arm_once) refers to ground_drive.o(.text.arm_once) for [Anonymous Symbol]
     ground_drive.o(.text.sample_counts) refers to motor_drv.o(.text.motor_drv_read_counts) for motor_drv_read_counts
     ground_drive.o(.text.sample_counts) refers to ground_drive.o(.bss.have_counts) for have_counts
-    ground_drive.o(.text.sample_counts) refers to ground_drive.o(.rodata.str1.1) for .L.str.56
+    ground_drive.o(.text.sample_counts) refers to ground_drive.o(.rodata.str1.1) for .L.str.57
     ground_drive.o(.text.sample_counts) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.sample_counts) refers to port_stm32.o(.text.port_millis) for port_millis
     ground_drive.o(.text.sample_counts) refers to ground_drive.o(.bss.sample_at) for sample_at
@@ -231,7 +234,7 @@ Section Cross References
     ground_drive.o(.text.number) refers to strtol.o(.text) for strtol
     ground_drive.o(.ARM.exidx.text.number) refers to ground_drive.o(.text.number) for [Anonymous Symbol]
     ground_drive.o(.text.move) refers to ground_drive.o(.bss.running) for running
-    ground_drive.o(.text.move) refers to ground_drive.o(.rodata.str1.1) for .L.str.65
+    ground_drive.o(.text.move) refers to ground_drive.o(.rodata.str1.1) for .L.str.66
     ground_drive.o(.text.move) refers to debug_sys.o(.text.log_printf) for log_printf
     ground_drive.o(.text.move) refers to ground_drive.o(.bss.ready) for ready
     ground_drive.o(.text.move) refers to ground_drive.o(.bss.locked) for locked
@@ -242,15 +245,7 @@ Section Cross References
     ground_drive.o(.text.move) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.move) refers to ground_drive.o(.text.sample_counts) for sample_counts
     ground_drive.o(.text.move) refers to ground_drive.o(.text.zero_outputs) for zero_outputs
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.motion) for motion
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.goal) for goal
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.duration) for duration
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.last_step) for last_step
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.started) for started
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.last_pulse) for last_pulse
-    ground_drive.o(.text.move) refers to ground_drive.o(.bss.level) for level
-    ground_drive.o(.text.move) refers to ground_drive.o(.text.send_level) for send_level
-    ground_drive.o(.text.move) refers to ground_drive.o(.rodata.direction_name) for direction_name
+    ground_drive.o(.text.move) refers to ground_drive.o(.text.begin_move) for begin_move
     ground_drive.o(.ARM.exidx.text.move) refers to ground_drive.o(.text.move) for [Anonymous Symbol]
     ground_drive.o(.text.ground_drive_init) refers to ground_drive.o(.bss.have_counts) for have_counts
     ground_drive.o(.text.ground_drive_init) refers to ground_drive.o(.bss.watching) for watching
@@ -320,13 +315,15 @@ Section Cross References
     ground_drive.o(.ARM.exidx.text.ground_drive_poll) refers to ground_drive.o(.text.ground_drive_poll) for [Anonymous Symbol]
     ground_drive.o(.text.safety) refers to port_stm32.o(.text.port_key_down) for port_key_down
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.locked) for locked
-    ground_drive.o(.text.safety) refers to ground_drive.o(.rodata.str1.1) for .L.str.70
+    ground_drive.o(.text.safety) refers to ground_drive.o(.rodata.str1.1) for .L.str.71
     ground_drive.o(.text.safety) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.safety) refers to port_stm32.o(.text.port_uart_rx_fault) for port_uart_rx_fault
     ground_drive.o(.text.safety) refers to port_stm32.o(.text.port_millis) for port_millis
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.running) for running
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.started) for started
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.duration) for duration
+    ground_drive.o(.text.safety) refers to ground_drive.o(.bss.sequence_active) for sequence_active
+    ground_drive.o(.text.safety) refers to ground_drive.o(.text.next_sequence_stage) for next_sequence_stage
     ground_drive.o(.text.safety) refers to ground_drive.o(.text.stop) for stop
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.enabled) for enabled
     ground_drive.o(.text.safety) refers to ground_drive.o(.bss.enabled_at) for enabled_at
@@ -345,15 +342,16 @@ Section Cross References
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.bss.key_stable) for key_stable
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.bss.key_raw) for key_raw
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.bss.key_changed_at) for key_changed_at
-    ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.text.arm_once) for arm_once
-    ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.rodata.str1.1) for .L.str.75
+    ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.rodata.str1.1) for .L.str.79
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.rodata.motion_label) for motion_label
     ground_drive.o(.text.poll_buttons) refers to debug_sys.o(.text.log_printf) for log_printf
+    ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.text.start_button_sequence) for start_button_sequence
+    ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.text.arm_once) for arm_once
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.rodata.motion_dir) for motion_dir
     ground_drive.o(.text.poll_buttons) refers to ground_drive.o(.text.move) for move
     ground_drive.o(.ARM.exidx.text.poll_buttons) refers to ground_drive.o(.text.poll_buttons) for [Anonymous Symbol]
     ground_drive.o(.text.send_level) refers to port_stm32.o(.text.port_key_down) for port_key_down
-    ground_drive.o(.text.send_level) refers to ground_drive.o(.rodata.str1.1) for .L.str.70
+    ground_drive.o(.text.send_level) refers to ground_drive.o(.rodata.str1.1) for .L.str.71
     ground_drive.o(.text.send_level) refers to ground_drive.o(.text.fault) for fault
     ground_drive.o(.text.send_level) refers to port_stm32.o(.text.port_millis) for port_millis
     ground_drive.o(.text.send_level) refers to ground_drive.o(.bss.started) for started
@@ -378,6 +376,40 @@ Section Cross References
     ground_drive.o(.text.valid_config) refers to ground_drive.o(.rodata.forward_sign) for forward_sign
     ground_drive.o(.text.valid_config) refers to ground_drive.o(.rodata.trim) for trim
     ground_drive.o(.ARM.exidx.text.valid_config) refers to ground_drive.o(.text.valid_config) for [Anonymous Symbol]
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.motion) for motion
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.goal) for goal
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.duration) for duration
+    ground_drive.o(.text.begin_move) refers to port_stm32.o(.text.port_millis) for port_millis
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.last_step) for last_step
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.started) for started
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.last_pulse) for last_pulse
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.level) for level
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.bss.running) for running
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.text.send_level) for send_level
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.rodata.direction_name) for direction_name
+    ground_drive.o(.text.begin_move) refers to ground_drive.o(.rodata.str1.1) for .L.str.70
+    ground_drive.o(.text.begin_move) refers to debug_sys.o(.text.log_printf) for log_printf
+    ground_drive.o(.ARM.exidx.text.begin_move) refers to ground_drive.o(.text.begin_move) for [Anonymous Symbol]
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.bss.sequence_active) for sequence_active
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.text.zero_outputs) for zero_outputs
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.rodata.str1.1) for .L.str.75
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.text.fault) for fault
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.bss.running) for running
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.bss.level) for level
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.bss.enabled) for enabled
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.bss.sequence_stage) for sequence_stage
+    ground_drive.o(.text.next_sequence_stage) refers to debug_sys.o(.text.log_printf) for log_printf
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.rodata.button_sequence) for button_sequence
+    ground_drive.o(.text.next_sequence_stage) refers to ground_drive.o(.text.begin_move) for begin_move
+    ground_drive.o(.ARM.exidx.text.next_sequence_stage) refers to ground_drive.o(.text.next_sequence_stage) for [Anonymous Symbol]
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.text.arm_once) for arm_once
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.bss.sequence_active) for sequence_active
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.bss.sequence_stage) for sequence_stage
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.rodata.str1.1) for .L.str.86
+    ground_drive.o(.text.start_button_sequence) refers to debug_sys.o(.text.log_printf) for log_printf
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.rodata.button_sequence) for button_sequence
+    ground_drive.o(.text.start_button_sequence) refers to ground_drive.o(.text.begin_move) for begin_move
+    ground_drive.o(.ARM.exidx.text.start_button_sequence) refers to ground_drive.o(.text.start_button_sequence) for [Anonymous Symbol]
     ground_drive.o(.rodata.direction_name) refers to ground_drive.o(.rodata.str1.1) for [Anonymous Symbol]
     ground_drive.o(.rodata.status.wheels) refers to ground_drive.o(.rodata.str1.1) for [Anonymous Symbol]
     ground_drive.o(.rodata.motion_label) refers to ground_drive.o(.rodata.str1.1) for [Anonymous Symbol]
@@ -1907,6 +1939,9 @@ Removing Unused input sections from the image.
     Removing ground_drive.o(.ARM.exidx.text.clear_input), (8 bytes).
     Removing ground_drive.o(.ARM.exidx.text.difference), (8 bytes).
     Removing ground_drive.o(.ARM.exidx.text.valid_config), (8 bytes).
+    Removing ground_drive.o(.ARM.exidx.text.begin_move), (8 bytes).
+    Removing ground_drive.o(.ARM.exidx.text.next_sequence_stage), (8 bytes).
+    Removing ground_drive.o(.ARM.exidx.text.start_button_sequence), (8 bytes).
     Removing motor_drv.o(.text), (0 bytes).
     Removing motor_drv.o(.ARM.exidx.text.motor_drv_init), (8 bytes).
     Removing motor_drv.o(.ARM.exidx.text.motor_drv_set_pwm), (8 bytes).
@@ -2897,7 +2932,7 @@ Removing Unused input sections from the image.
     Removing stm32f4xx_hal_uart.o(.text.UART_DMARxHalfCplt), (52 bytes).
     Removing stm32f4xx_hal_uart.o(.ARM.exidx.text.UART_DMARxHalfCplt), (8 bytes).
 
-1041 unused section(s) (total 91482 bytes) removed from the image.
+1044 unused section(s) (total 91506 bytes) removed from the image.
 
 ==============================================================================
 
@@ -3283,216 +3318,230 @@ Image Symbol Table
     [Anonymous Symbol]                       0x080045ac   Section        0  retarget.o(.text._sys_exit)
     arm_once                                 0x080045b5   Thumb Code   204  ground_drive.o(.text.arm_once)
     [Anonymous Symbol]                       0x080045b4   Section        0  ground_drive.o(.text.arm_once)
-    clear_input                              0x08004681   Thumb Code    38  ground_drive.o(.text.clear_input)
-    [Anonymous Symbol]                       0x08004680   Section        0  ground_drive.o(.text.clear_input)
-    difference                               0x080046a9   Thumb Code    40  ground_drive.o(.text.difference)
-    [Anonymous Symbol]                       0x080046a8   Section        0  ground_drive.o(.text.difference)
-    fault                                    0x080046d1   Thumb Code   108  ground_drive.o(.text.fault)
-    [Anonymous Symbol]                       0x080046d0   Section        0  ground_drive.o(.text.fault)
-    gpio_open                                0x0800473d   Thumb Code   230  port_stm32.o(.text.gpio_open)
-    [Anonymous Symbol]                       0x0800473c   Section        0  port_stm32.o(.text.gpio_open)
-    [Anonymous Symbol]                       0x08004824   Section        0  ground_drive.o(.text.ground_drive_command)
-    [Anonymous Symbol]                       0x08004b4c   Section        0  ground_drive.o(.text.ground_drive_init)
-    [Anonymous Symbol]                       0x08004c30   Section        0  ground_drive.o(.text.ground_drive_poll)
-    help                                     0x08005145   Thumb Code   104  ground_drive.o(.text.help)
-    [Anonymous Symbol]                       0x08005144   Section        0  ground_drive.o(.text.help)
-    i2c_bus_recover                          0x080051ad   Thumb Code   258  port_stm32.o(.text.i2c_bus_recover)
-    [Anonymous Symbol]                       0x080051ac   Section        0  port_stm32.o(.text.i2c_bus_recover)
-    i2c_open                                 0x080052b1   Thumb Code    58  port_stm32.o(.text.i2c_open)
-    [Anonymous Symbol]                       0x080052b0   Section        0  port_stm32.o(.text.i2c_open)
-    i2c_reset                                0x080052ed   Thumb Code    20  port_stm32.o(.text.i2c_reset)
-    [Anonymous Symbol]                       0x080052ec   Section        0  port_stm32.o(.text.i2c_reset)
-    inhibit_keys                             0x08005301   Thumb Code   120  ground_drive.o(.text.inhibit_keys)
-    [Anonymous Symbol]                       0x08005300   Section        0  ground_drive.o(.text.inhibit_keys)
-    [Anonymous Symbol]                       0x08005378   Section        0  debug_sys.o(.text.log_printf)
-    [Anonymous Symbol]                       0x080053e0   Section        0  main.o(.text.main)
-    [Anonymous Symbol]                       0x08005404   Section        0  motor_drv.o(.text.motor_drv_error_count)
-    [Anonymous Symbol]                       0x08005410   Section        0  motor_drv.o(.text.motor_drv_init)
-    [Anonymous Symbol]                       0x080054fc   Section        0  motor_drv.o(.text.motor_drv_read_battery_mv)
-    [Anonymous Symbol]                       0x08005548   Section        0  motor_drv.o(.text.motor_drv_read_counts)
-    [Anonymous Symbol]                       0x080055ac   Section        0  motor_drv.o(.text.motor_drv_set_pwm)
-    [Anonymous Symbol]                       0x08005608   Section        0  motor_drv.o(.text.motor_drv_set_speed)
-    move                                     0x08005665   Thumb Code   384  ground_drive.o(.text.move)
-    [Anonymous Symbol]                       0x08005664   Section        0  ground_drive.o(.text.move)
-    number                                   0x080057e5   Thumb Code   110  ground_drive.o(.text.number)
-    [Anonymous Symbol]                       0x080057e4   Section        0  ground_drive.o(.text.number)
-    poll_buttons                             0x08005855   Thumb Code   664  ground_drive.o(.text.poll_buttons)
-    [Anonymous Symbol]                       0x08005854   Section        0  ground_drive.o(.text.poll_buttons)
-    [Anonymous Symbol]                       0x08005aec   Section        0  port_stm32.o(.text.port_i2c_probe)
-    [Anonymous Symbol]                       0x08005b18   Section        0  port_stm32.o(.text.port_i2c_read)
-    [Anonymous Symbol]                       0x08005b74   Section        0  port_stm32.o(.text.port_i2c_write)
-    [Anonymous Symbol]                       0x08005bd0   Section        0  port_stm32.o(.text.port_idle)
-    [Anonymous Symbol]                       0x08005bd4   Section        0  port_stm32.o(.text.port_init)
-    [Anonymous Symbol]                       0x08005c14   Section        0  port_stm32.o(.text.port_key_down)
-    [Anonymous Symbol]                       0x08005cac   Section        0  port_stm32.o(.text.port_led)
-    [Anonymous Symbol]                       0x08005ce0   Section        0  port_stm32.o(.text.port_millis)
-    [Anonymous Symbol]                       0x08005ce8   Section        0  port_stm32.o(.text.port_uart_flush_rx)
-    [Anonymous Symbol]                       0x08005d14   Section        0  port_stm32.o(.text.port_uart_read_byte)
-    [Anonymous Symbol]                       0x08005d6c   Section        0  port_stm32.o(.text.port_uart_rx_fault)
-    [Anonymous Symbol]                       0x08005dac   Section        0  port_stm32.o(.text.port_uart_write)
-    rb_put                                   0x08005df5   Thumb Code    94  port_stm32.o(.text.rb_put)
-    [Anonymous Symbol]                       0x08005df4   Section        0  port_stm32.o(.text.rb_put)
-    reject                                   0x08005e55   Thumb Code    48  ground_drive.o(.text.reject)
-    [Anonymous Symbol]                       0x08005e54   Section        0  ground_drive.o(.text.reject)
-    safety                                   0x08005e85   Thumb Code   218  ground_drive.o(.text.safety)
-    [Anonymous Symbol]                       0x08005e84   Section        0  ground_drive.o(.text.safety)
-    sample_counts                            0x08005f61   Thumb Code   440  ground_drive.o(.text.sample_counts)
-    [Anonymous Symbol]                       0x08005f60   Section        0  ground_drive.o(.text.sample_counts)
-    send_level                               0x08006119   Thumb Code   324  ground_drive.o(.text.send_level)
-    [Anonymous Symbol]                       0x08006118   Section        0  ground_drive.o(.text.send_level)
-    setup_board                              0x0800625d   Thumb Code   234  ground_drive.o(.text.setup_board)
-    [Anonymous Symbol]                       0x0800625c   Section        0  ground_drive.o(.text.setup_board)
-    status                                   0x08006349   Thumb Code   630  ground_drive.o(.text.status)
-    [Anonymous Symbol]                       0x08006348   Section        0  ground_drive.o(.text.status)
-    stop                                     0x080065c1   Thumb Code   102  ground_drive.o(.text.stop)
-    [Anonymous Symbol]                       0x080065c0   Section        0  ground_drive.o(.text.stop)
-    [Anonymous Symbol]                       0x08006628   Section        0  debug_sys.o(.text.sys_wait_ms)
-    uart_irq                                 0x08006651   Thumb Code   136  port_stm32.o(.text.uart_irq)
-    [Anonymous Symbol]                       0x08006650   Section        0  port_stm32.o(.text.uart_irq)
-    uart_open                                0x080066d9   Thumb Code    72  port_stm32.o(.text.uart_open)
-    [Anonymous Symbol]                       0x080066d8   Section        0  port_stm32.o(.text.uart_open)
-    valid_config                             0x08006721   Thumb Code   226  ground_drive.o(.text.valid_config)
-    [Anonymous Symbol]                       0x08006720   Section        0  ground_drive.o(.text.valid_config)
-    wr                                       0x08006805   Thumb Code    60  motor_drv.o(.text.wr)
-    [Anonymous Symbol]                       0x08006804   Section        0  motor_drv.o(.text.wr)
-    zero_outputs                             0x08006841   Thumb Code    62  ground_drive.o(.text.zero_outputs)
-    [Anonymous Symbol]                       0x08006840   Section        0  ground_drive.o(.text.zero_outputs)
-    CL$$btod_d2e                             0x0800687e   Section       62  btod.o(CL$$btod_d2e)
-    CL$$btod_d2e_denorm_low                  0x080068bc   Section       70  btod.o(CL$$btod_d2e_denorm_low)
-    CL$$btod_d2e_norm_op1                    0x08006902   Section       96  btod.o(CL$$btod_d2e_norm_op1)
-    CL$$btod_div_common                      0x08006964   Section      824  btod.o(CL$$btod_div_common)
-    CL$$btod_e2e                             0x08006c9c   Section      220  btod.o(CL$$btod_e2e)
-    CL$$btod_ediv                            0x08006d78   Section       42  btod.o(CL$$btod_ediv)
-    CL$$btod_emul                            0x08006da2   Section       42  btod.o(CL$$btod_emul)
-    CL$$btod_mult_common                     0x08006dcc   Section      580  btod.o(CL$$btod_mult_common)
-    i.__ARM_fpclassify                       0x08007010   Section        0  fpclassify.o(i.__ARM_fpclassify)
-    i._is_digit                              0x08007040   Section        0  __printf_wp.o(i._is_digit)
-    locale$$code                             0x08007050   Section       44  lc_ctype_c.o(locale$$code)
-    locale$$code                             0x0800707c   Section       44  lc_numeric_c.o(locale$$code)
-    $v0                                      0x080070a8   Number         0  fpinit.o(x$fpl$fpinit)
-    x$fpl$fpinit                             0x080070a8   Section       26  fpinit.o(x$fpl$fpinit)
-    $v0                                      0x080070c2   Number         0  printf1.o(x$fpl$printf1)
-    x$fpl$printf1                            0x080070c2   Section        4  printf1.o(x$fpl$printf1)
-    $v0                                      0x080070c6   Number         0  printf2.o(x$fpl$printf2)
-    x$fpl$printf2                            0x080070c6   Section        4  printf2.o(x$fpl$printf2)
-    x$fpl$usenofp                            0x080070ca   Section        0  usenofp.o(x$fpl$usenofp)
-    initial_mbstate                          0x080070cc   Data           8  _printf_wctomb.o(.constdata)
-    .constdata                               0x080070cc   Section        8  _printf_wctomb.o(.constdata)
-    uc_hextab                                0x080070d4   Data          20  _printf_hex_int_ll_ptr.o(.constdata)
-    .constdata                               0x080070d4   Section       40  _printf_hex_int_ll_ptr.o(.constdata)
-    lc_hextab                                0x080070e8   Data          20  _printf_hex_int_ll_ptr.o(.constdata)
-    maptable                                 0x080070fc   Data          17  __printf_flags_ss_wp.o(.constdata)
-    .constdata                               0x080070fc   Section       17  __printf_flags_ss_wp.o(.constdata)
-    lc_hextab                                0x0800710d   Data          19  _printf_fp_hex.o(.constdata)
-    .constdata                               0x0800710d   Section       38  _printf_fp_hex.o(.constdata)
-    uc_hextab                                0x08007120   Data          19  _printf_fp_hex.o(.constdata)
-    tenpwrs_x                                0x08007134   Data          60  bigflt0.o(.constdata)
-    .constdata                               0x08007134   Section      148  bigflt0.o(.constdata)
-    tenpwrs_i                                0x08007170   Data          64  bigflt0.o(.constdata)
-    UART_OF                                  0x080071e0   Data          16  port_stm32.o(.rodata.UART_OF)
-    [Anonymous Symbol]                       0x080071e0   Section        0  port_stm32.o(.rodata.UART_OF)
-    channel                                  0x080071f0   Data           4  ground_drive.o(.rodata.channel)
-    [Anonymous Symbol]                       0x080071f0   Section        0  ground_drive.o(.rodata.channel)
-    direction_name                           0x080071f4   Data          24  ground_drive.o(.rodata.direction_name)
-    [Anonymous Symbol]                       0x080071f4   Section        0  ground_drive.o(.rodata.direction_name)
-    forward_sign                             0x0800720c   Data           4  ground_drive.o(.rodata.forward_sign)
-    [Anonymous Symbol]                       0x0800720c   Section        0  ground_drive.o(.rodata.forward_sign)
-    motion_dir                               0x08007210   Data          12  ground_drive.o(.rodata.motion_dir)
-    [Anonymous Symbol]                       0x08007210   Section        0  ground_drive.o(.rodata.motion_dir)
-    motion_keys                              0x0800721c   Data           3  ground_drive.o(.rodata.motion_keys)
-    [Anonymous Symbol]                       0x0800721c   Section        0  ground_drive.o(.rodata.motion_keys)
-    motion_label                             0x08007220   Data          12  ground_drive.o(.rodata.motion_label)
-    [Anonymous Symbol]                       0x08007220   Section        0  ground_drive.o(.rodata.motion_label)
-    pattern                                  0x0800722c   Data          24  ground_drive.o(.rodata.pattern)
-    [Anonymous Symbol]                       0x0800722c   Section        0  ground_drive.o(.rodata.pattern)
-    status.wheels                            0x08007244   Data          16  ground_drive.o(.rodata.status.wheels)
-    [Anonymous Symbol]                       0x08007244   Section        0  ground_drive.o(.rodata.status.wheels)
-    .L.str                                   0x08007254   Data           3  ground_drive.o(.rodata.str1.1)
-    [Anonymous Symbol]                       0x08007254   Section        0  ground_drive.o(.rodata.str1.1)
-    .L.str.45                                0x08007257   Data          25  ground_drive.o(.rodata.str1.1)
-    .L.str.69                                0x08007270   Data          56  ground_drive.o(.rodata.str1.1)
-    .L.str.29                                0x080072a8   Data          67  ground_drive.o(.rodata.str1.1)
-    .L.str.33                                0x080072eb   Data          73  ground_drive.o(.rodata.str1.1)
-    .L.str.35                                0x08007334   Data          68  ground_drive.o(.rodata.str1.1)
-    .L.str.31                                0x08007378   Data          77  ground_drive.o(.rodata.str1.1)
-    .L.str.47                                0x080073c5   Data          63  ground_drive.o(.rodata.str1.1)
-    .L.str.27                                0x08007404   Data          30  ground_drive.o(.rodata.str1.1)
-    .L.str.51                                0x08007422   Data          73  ground_drive.o(.rodata.str1.1)
-    .L.str.75                                0x0800746b   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.19                                0x08007470   Data          53  ground_drive.o(.rodata.str1.1)
-    .L.str.30                                0x080074a5   Data          80  ground_drive.o(.rodata.str1.1)
-    .L.str.76                                0x080074f5   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.18                                0x080074fa   Data          47  ground_drive.o(.rodata.str1.1)
-    .L.str.77                                0x08007529   Data           6  ground_drive.o(.rodata.str1.1)
-    .L.str.32                                0x0800752f   Data          45  ground_drive.o(.rodata.str1.1)
-    .L.str.7                                 0x0800755c   Data           4  ground_drive.o(.rodata.str1.1)
-    .L.str.37                                0x08007560   Data          27  ground_drive.o(.rodata.str1.1)
-    .L.str.16                                0x0800757b   Data           9  ground_drive.o(.rodata.str1.1)
-    .L.str.38                                0x08007584   Data          53  ground_drive.o(.rodata.str1.1)
-    .L.str.28                                0x080075b9   Data          45  ground_drive.o(.rodata.str1.1)
-    .L.str.22                                0x080075e6   Data          29  ground_drive.o(.rodata.str1.1)
-    .L.str.53                                0x08007603   Data          41  ground_drive.o(.rodata.str1.1)
-    .L.str.25                                0x0800762c   Data          26  ground_drive.o(.rodata.str1.1)
-    .L.str.56                                0x08007646   Data          24  ground_drive.o(.rodata.str1.1)
-    .L.str.81                                0x0800765e   Data          23  ground_drive.o(.rodata.str1.1)
-    .L.str.68                                0x08007675   Data          30  ground_drive.o(.rodata.str1.1)
-    .L.str.54                                0x08007693   Data          25  ground_drive.o(.rodata.str1.1)
-    .L.str.9                                 0x080076ac   Data          24  ground_drive.o(.rodata.str1.1)
-    .L.str.49                                0x080076c4   Data          24  ground_drive.o(.rodata.str1.1)
-    .L.str.67                                0x080076dc   Data          23  ground_drive.o(.rodata.str1.1)
-    .L.str.73                                0x080076f3   Data          32  ground_drive.o(.rodata.str1.1)
-    .L.str.50                                0x08007713   Data          13  ground_drive.o(.rodata.str1.1)
-    .L.str.58                                0x08007720   Data          38  ground_drive.o(.rodata.str1.1)
-    .L.str.46                                0x08007746   Data          33  ground_drive.o(.rodata.str1.1)
-    .L.str.3                                 0x08007767   Data           8  ground_drive.o(.rodata.str1.1)
-    .L.str.40                                0x0800777b   Data          16  ground_drive.o(.rodata.str1.1)
-    .L.str.10                                0x0800778b   Data           7  ground_drive.o(.rodata.str1.1)
-    .L.str.72                                0x08007792   Data          14  ground_drive.o(.rodata.str1.1)
-    .L.str.23                                0x080077a0   Data          20  ground_drive.o(.rodata.str1.1)
-    .L.str.66                                0x080077b4   Data          49  ground_drive.o(.rodata.str1.1)
-    .L.str.65                                0x080077e5   Data          59  ground_drive.o(.rodata.str1.1)
-    .L.str.17                                0x0800781b   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.52                                0x08007820   Data          34  ground_drive.o(.rodata.str1.1)
-    .L.str.26                                0x08007842   Data          29  ground_drive.o(.rodata.str1.1)
-    .L.str.21                                0x0800785f   Data          24  ground_drive.o(.rodata.str1.1)
-    .L.str.74                                0x08007877   Data          19  ground_drive.o(.rodata.str1.1)
-    .L.str.15                                0x0800788a   Data           6  ground_drive.o(.rodata.str1.1)
-    .L.str.48                                0x0800789b   Data          37  ground_drive.o(.rodata.str1.1)
-    .L.str.12                                0x080078c0   Data          23  ground_drive.o(.rodata.str1.1)
-    .L.str.11                                0x080078d2   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.5                                 0x080078d7   Data          31  ground_drive.o(.rodata.str1.1)
-    .L.str.4                                 0x080078f1   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.70                                0x080078f6   Data          19  ground_drive.o(.rodata.str1.1)
-    .L.str.20                                0x08007909   Data          21  ground_drive.o(.rodata.str1.1)
-    .L.str.1                                 0x08007919   Data           5  ground_drive.o(.rodata.str1.1)
-    .L.str.71                                0x08007921   Data          34  ground_drive.o(.rodata.str1.1)
-    .L.str.57                                0x08007946   Data          27  ground_drive.o(.rodata.str1.1)
-    .L.str.34                                0x08007961   Data          59  ground_drive.o(.rodata.str1.1)
-    .L.str.39                                0x0800799c   Data          61  ground_drive.o(.rodata.str1.1)
-    .L.str.55                                0x080079d9   Data          39  ground_drive.o(.rodata.str1.1)
-    .L.str.6                                 0x08007a00   Data           7  ground_drive.o(.rodata.str1.1)
-    .L.str.2                                 0x08007a05   Data           2  ground_drive.o(.rodata.str1.1)
-    .L.str.14                                0x08007a07   Data          30  ground_drive.o(.rodata.str1.1)
-    .L.str.8                                 0x08007a1f   Data           6  ground_drive.o(.rodata.str1.1)
-    .L.str.13                                0x08007a3a   Data          20  ground_drive.o(.rodata.str1.1)
-    .L.str.24                                0x08007a4e   Data          56  ground_drive.o(.rodata.str1.1)
-    .L.str.36                                0x08007a86   Data          91  ground_drive.o(.rodata.str1.1)
-    .L.str                                   0x08007ae5   Data          66  motor_drv.o(.rodata.str1.1)
-    [Anonymous Symbol]                       0x08007ae5   Section        0  motor_drv.o(.rodata.str1.1)
-    .L.str.1                                 0x08007b27   Data          32  motor_drv.o(.rodata.str1.1)
-    trim                                     0x08007b48   Data          16  ground_drive.o(.rodata.trim)
-    [Anonymous Symbol]                       0x08007b48   Section        0  ground_drive.o(.rodata.trim)
-    locale$$data                             0x08007b78   Section      272  lc_ctype_c.o(locale$$data)
-    __lcctype_c_name                         0x08007b7c   Data           2  lc_ctype_c.o(locale$$data)
-    __lcctype_c_start                        0x08007b84   Data           0  lc_ctype_c.o(locale$$data)
-    __lcctype_c_end                          0x08007c88   Data           0  lc_ctype_c.o(locale$$data)
-    locale$$data                             0x08007c88   Section       28  lc_numeric_c.o(locale$$data)
-    __lcnum_c_name                           0x08007c8c   Data           2  lc_numeric_c.o(locale$$data)
-    __lcnum_c_start                          0x08007c94   Data           0  lc_numeric_c.o(locale$$data)
-    __lcnum_c_point                          0x08007ca0   Data           0  lc_numeric_c.o(locale$$data)
-    __lcnum_c_thousands                      0x08007ca2   Data           0  lc_numeric_c.o(locale$$data)
-    __lcnum_c_grouping                       0x08007ca3   Data           0  lc_numeric_c.o(locale$$data)
-    __lcnum_c_end                            0x08007ca4   Data           0  lc_numeric_c.o(locale$$data)
+    begin_move                               0x08004681   Thumb Code   184  ground_drive.o(.text.begin_move)
+    [Anonymous Symbol]                       0x08004680   Section        0  ground_drive.o(.text.begin_move)
+    clear_input                              0x08004739   Thumb Code    38  ground_drive.o(.text.clear_input)
+    [Anonymous Symbol]                       0x08004738   Section        0  ground_drive.o(.text.clear_input)
+    difference                               0x08004761   Thumb Code    40  ground_drive.o(.text.difference)
+    [Anonymous Symbol]                       0x08004760   Section        0  ground_drive.o(.text.difference)
+    fault                                    0x08004789   Thumb Code   118  ground_drive.o(.text.fault)
+    [Anonymous Symbol]                       0x08004788   Section        0  ground_drive.o(.text.fault)
+    gpio_open                                0x08004801   Thumb Code   230  port_stm32.o(.text.gpio_open)
+    [Anonymous Symbol]                       0x08004800   Section        0  port_stm32.o(.text.gpio_open)
+    [Anonymous Symbol]                       0x080048e8   Section        0  ground_drive.o(.text.ground_drive_command)
+    [Anonymous Symbol]                       0x08004c10   Section        0  ground_drive.o(.text.ground_drive_init)
+    [Anonymous Symbol]                       0x08004cf4   Section        0  ground_drive.o(.text.ground_drive_poll)
+    help                                     0x08005209   Thumb Code   124  ground_drive.o(.text.help)
+    [Anonymous Symbol]                       0x08005208   Section        0  ground_drive.o(.text.help)
+    i2c_bus_recover                          0x08005285   Thumb Code   258  port_stm32.o(.text.i2c_bus_recover)
+    [Anonymous Symbol]                       0x08005284   Section        0  port_stm32.o(.text.i2c_bus_recover)
+    i2c_open                                 0x08005389   Thumb Code    58  port_stm32.o(.text.i2c_open)
+    [Anonymous Symbol]                       0x08005388   Section        0  port_stm32.o(.text.i2c_open)
+    i2c_reset                                0x080053c5   Thumb Code    20  port_stm32.o(.text.i2c_reset)
+    [Anonymous Symbol]                       0x080053c4   Section        0  port_stm32.o(.text.i2c_reset)
+    inhibit_keys                             0x080053d9   Thumb Code   120  ground_drive.o(.text.inhibit_keys)
+    [Anonymous Symbol]                       0x080053d8   Section        0  ground_drive.o(.text.inhibit_keys)
+    [Anonymous Symbol]                       0x08005450   Section        0  debug_sys.o(.text.log_printf)
+    [Anonymous Symbol]                       0x080054b8   Section        0  main.o(.text.main)
+    [Anonymous Symbol]                       0x080054dc   Section        0  motor_drv.o(.text.motor_drv_error_count)
+    [Anonymous Symbol]                       0x080054e8   Section        0  motor_drv.o(.text.motor_drv_init)
+    [Anonymous Symbol]                       0x080055d4   Section        0  motor_drv.o(.text.motor_drv_read_battery_mv)
+    [Anonymous Symbol]                       0x08005620   Section        0  motor_drv.o(.text.motor_drv_read_counts)
+    [Anonymous Symbol]                       0x08005684   Section        0  motor_drv.o(.text.motor_drv_set_pwm)
+    [Anonymous Symbol]                       0x080056e0   Section        0  motor_drv.o(.text.motor_drv_set_speed)
+    move                                     0x0800573d   Thumb Code   226  ground_drive.o(.text.move)
+    [Anonymous Symbol]                       0x0800573c   Section        0  ground_drive.o(.text.move)
+    next_sequence_stage                      0x08005821   Thumb Code   208  ground_drive.o(.text.next_sequence_stage)
+    [Anonymous Symbol]                       0x08005820   Section        0  ground_drive.o(.text.next_sequence_stage)
+    number                                   0x080058f1   Thumb Code   110  ground_drive.o(.text.number)
+    [Anonymous Symbol]                       0x080058f0   Section        0  ground_drive.o(.text.number)
+    poll_buttons                             0x08005961   Thumb Code   706  ground_drive.o(.text.poll_buttons)
+    [Anonymous Symbol]                       0x08005960   Section        0  ground_drive.o(.text.poll_buttons)
+    [Anonymous Symbol]                       0x08005c24   Section        0  port_stm32.o(.text.port_i2c_probe)
+    [Anonymous Symbol]                       0x08005c50   Section        0  port_stm32.o(.text.port_i2c_read)
+    [Anonymous Symbol]                       0x08005cac   Section        0  port_stm32.o(.text.port_i2c_write)
+    [Anonymous Symbol]                       0x08005d08   Section        0  port_stm32.o(.text.port_idle)
+    [Anonymous Symbol]                       0x08005d0c   Section        0  port_stm32.o(.text.port_init)
+    [Anonymous Symbol]                       0x08005d4c   Section        0  port_stm32.o(.text.port_key_down)
+    [Anonymous Symbol]                       0x08005de4   Section        0  port_stm32.o(.text.port_led)
+    [Anonymous Symbol]                       0x08005e18   Section        0  port_stm32.o(.text.port_millis)
+    [Anonymous Symbol]                       0x08005e20   Section        0  port_stm32.o(.text.port_uart_flush_rx)
+    [Anonymous Symbol]                       0x08005e4c   Section        0  port_stm32.o(.text.port_uart_read_byte)
+    [Anonymous Symbol]                       0x08005ea4   Section        0  port_stm32.o(.text.port_uart_rx_fault)
+    [Anonymous Symbol]                       0x08005ee4   Section        0  port_stm32.o(.text.port_uart_write)
+    rb_put                                   0x08005f2d   Thumb Code    94  port_stm32.o(.text.rb_put)
+    [Anonymous Symbol]                       0x08005f2c   Section        0  port_stm32.o(.text.rb_put)
+    reject                                   0x08005f8d   Thumb Code    48  ground_drive.o(.text.reject)
+    [Anonymous Symbol]                       0x08005f8c   Section        0  ground_drive.o(.text.reject)
+    safety                                   0x08005fbd   Thumb Code   242  ground_drive.o(.text.safety)
+    [Anonymous Symbol]                       0x08005fbc   Section        0  ground_drive.o(.text.safety)
+    sample_counts                            0x080060b1   Thumb Code   440  ground_drive.o(.text.sample_counts)
+    [Anonymous Symbol]                       0x080060b0   Section        0  ground_drive.o(.text.sample_counts)
+    send_level                               0x08006269   Thumb Code   324  ground_drive.o(.text.send_level)
+    [Anonymous Symbol]                       0x08006268   Section        0  ground_drive.o(.text.send_level)
+    setup_board                              0x080063ad   Thumb Code   244  ground_drive.o(.text.setup_board)
+    [Anonymous Symbol]                       0x080063ac   Section        0  ground_drive.o(.text.setup_board)
+    start_button_sequence                    0x080064a1   Thumb Code    84  ground_drive.o(.text.start_button_sequence)
+    [Anonymous Symbol]                       0x080064a0   Section        0  ground_drive.o(.text.start_button_sequence)
+    status                                   0x080064f5   Thumb Code   642  ground_drive.o(.text.status)
+    [Anonymous Symbol]                       0x080064f4   Section        0  ground_drive.o(.text.status)
+    stop                                     0x08006779   Thumb Code   112  ground_drive.o(.text.stop)
+    [Anonymous Symbol]                       0x08006778   Section        0  ground_drive.o(.text.stop)
+    [Anonymous Symbol]                       0x080067e8   Section        0  debug_sys.o(.text.sys_wait_ms)
+    uart_irq                                 0x08006811   Thumb Code   136  port_stm32.o(.text.uart_irq)
+    [Anonymous Symbol]                       0x08006810   Section        0  port_stm32.o(.text.uart_irq)
+    uart_open                                0x08006899   Thumb Code    72  port_stm32.o(.text.uart_open)
+    [Anonymous Symbol]                       0x08006898   Section        0  port_stm32.o(.text.uart_open)
+    valid_config                             0x080068e1   Thumb Code   226  ground_drive.o(.text.valid_config)
+    [Anonymous Symbol]                       0x080068e0   Section        0  ground_drive.o(.text.valid_config)
+    wr                                       0x080069c5   Thumb Code    60  motor_drv.o(.text.wr)
+    [Anonymous Symbol]                       0x080069c4   Section        0  motor_drv.o(.text.wr)
+    zero_outputs                             0x08006a01   Thumb Code    62  ground_drive.o(.text.zero_outputs)
+    [Anonymous Symbol]                       0x08006a00   Section        0  ground_drive.o(.text.zero_outputs)
+    CL$$btod_d2e                             0x08006a3e   Section       62  btod.o(CL$$btod_d2e)
+    CL$$btod_d2e_denorm_low                  0x08006a7c   Section       70  btod.o(CL$$btod_d2e_denorm_low)
+    CL$$btod_d2e_norm_op1                    0x08006ac2   Section       96  btod.o(CL$$btod_d2e_norm_op1)
+    CL$$btod_div_common                      0x08006b24   Section      824  btod.o(CL$$btod_div_common)
+    CL$$btod_e2e                             0x08006e5c   Section      220  btod.o(CL$$btod_e2e)
+    CL$$btod_ediv                            0x08006f38   Section       42  btod.o(CL$$btod_ediv)
+    CL$$btod_emul                            0x08006f62   Section       42  btod.o(CL$$btod_emul)
+    CL$$btod_mult_common                     0x08006f8c   Section      580  btod.o(CL$$btod_mult_common)
+    i.__ARM_fpclassify                       0x080071d0   Section        0  fpclassify.o(i.__ARM_fpclassify)
+    i._is_digit                              0x08007200   Section        0  __printf_wp.o(i._is_digit)
+    locale$$code                             0x08007210   Section       44  lc_ctype_c.o(locale$$code)
+    locale$$code                             0x0800723c   Section       44  lc_numeric_c.o(locale$$code)
+    $v0                                      0x08007268   Number         0  fpinit.o(x$fpl$fpinit)
+    x$fpl$fpinit                             0x08007268   Section       26  fpinit.o(x$fpl$fpinit)
+    $v0                                      0x08007282   Number         0  printf1.o(x$fpl$printf1)
+    x$fpl$printf1                            0x08007282   Section        4  printf1.o(x$fpl$printf1)
+    $v0                                      0x08007286   Number         0  printf2.o(x$fpl$printf2)
+    x$fpl$printf2                            0x08007286   Section        4  printf2.o(x$fpl$printf2)
+    x$fpl$usenofp                            0x0800728a   Section        0  usenofp.o(x$fpl$usenofp)
+    initial_mbstate                          0x0800728c   Data           8  _printf_wctomb.o(.constdata)
+    .constdata                               0x0800728c   Section        8  _printf_wctomb.o(.constdata)
+    uc_hextab                                0x08007294   Data          20  _printf_hex_int_ll_ptr.o(.constdata)
+    .constdata                               0x08007294   Section       40  _printf_hex_int_ll_ptr.o(.constdata)
+    lc_hextab                                0x080072a8   Data          20  _printf_hex_int_ll_ptr.o(.constdata)
+    maptable                                 0x080072bc   Data          17  __printf_flags_ss_wp.o(.constdata)
+    .constdata                               0x080072bc   Section       17  __printf_flags_ss_wp.o(.constdata)
+    lc_hextab                                0x080072cd   Data          19  _printf_fp_hex.o(.constdata)
+    .constdata                               0x080072cd   Section       38  _printf_fp_hex.o(.constdata)
+    uc_hextab                                0x080072e0   Data          19  _printf_fp_hex.o(.constdata)
+    tenpwrs_x                                0x080072f4   Data          60  bigflt0.o(.constdata)
+    .constdata                               0x080072f4   Section      148  bigflt0.o(.constdata)
+    tenpwrs_i                                0x08007330   Data          64  bigflt0.o(.constdata)
+    UART_OF                                  0x080073a0   Data          16  port_stm32.o(.rodata.UART_OF)
+    [Anonymous Symbol]                       0x080073a0   Section        0  port_stm32.o(.rodata.UART_OF)
+    button_sequence                          0x080073b0   Data          64  ground_drive.o(.rodata.button_sequence)
+    [Anonymous Symbol]                       0x080073b0   Section        0  ground_drive.o(.rodata.button_sequence)
+    channel                                  0x080073f0   Data           4  ground_drive.o(.rodata.channel)
+    [Anonymous Symbol]                       0x080073f0   Section        0  ground_drive.o(.rodata.channel)
+    direction_name                           0x080073f4   Data          24  ground_drive.o(.rodata.direction_name)
+    [Anonymous Symbol]                       0x080073f4   Section        0  ground_drive.o(.rodata.direction_name)
+    forward_sign                             0x0800740c   Data           4  ground_drive.o(.rodata.forward_sign)
+    [Anonymous Symbol]                       0x0800740c   Section        0  ground_drive.o(.rodata.forward_sign)
+    motion_dir                               0x08007410   Data          12  ground_drive.o(.rodata.motion_dir)
+    [Anonymous Symbol]                       0x08007410   Section        0  ground_drive.o(.rodata.motion_dir)
+    motion_keys                              0x0800741c   Data           3  ground_drive.o(.rodata.motion_keys)
+    [Anonymous Symbol]                       0x0800741c   Section        0  ground_drive.o(.rodata.motion_keys)
+    motion_label                             0x08007420   Data          12  ground_drive.o(.rodata.motion_label)
+    [Anonymous Symbol]                       0x08007420   Section        0  ground_drive.o(.rodata.motion_label)
+    pattern                                  0x0800742c   Data          24  ground_drive.o(.rodata.pattern)
+    [Anonymous Symbol]                       0x0800742c   Section        0  ground_drive.o(.rodata.pattern)
+    status.wheels                            0x08007444   Data          16  ground_drive.o(.rodata.status.wheels)
+    [Anonymous Symbol]                       0x08007444   Section        0  ground_drive.o(.rodata.status.wheels)
+    .L.str                                   0x08007454   Data           3  ground_drive.o(.rodata.str1.1)
+    [Anonymous Symbol]                       0x08007454   Section        0  ground_drive.o(.rodata.str1.1)
+    .L.str.46                                0x08007457   Data          25  ground_drive.o(.rodata.str1.1)
+    .L.str.70                                0x08007470   Data          56  ground_drive.o(.rodata.str1.1)
+    .L.str.76                                0x080074a8   Data          39  ground_drive.o(.rodata.str1.1)
+    .L.str.29                                0x080074cf   Data          67  ground_drive.o(.rodata.str1.1)
+    .L.str.34                                0x08007512   Data          73  ground_drive.o(.rodata.str1.1)
+    .L.str.36                                0x0800755b   Data          68  ground_drive.o(.rodata.str1.1)
+    .L.str.31                                0x0800759f   Data          87  ground_drive.o(.rodata.str1.1)
+    .L.str.48                                0x080075f6   Data          63  ground_drive.o(.rodata.str1.1)
+    .L.str.27                                0x08007635   Data          30  ground_drive.o(.rodata.str1.1)
+    .L.str.52                                0x08007653   Data          93  ground_drive.o(.rodata.str1.1)
+    .L.str.86                                0x080076b0   Data          75  ground_drive.o(.rodata.str1.1)
+    .L.str.32                                0x080076fb   Data          46  ground_drive.o(.rodata.str1.1)
+    .L.str.79                                0x08007729   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.19                                0x0800772e   Data          53  ground_drive.o(.rodata.str1.1)
+    .L.str.30                                0x08007763   Data          80  ground_drive.o(.rodata.str1.1)
+    .L.str.80                                0x080077b3   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.77                                0x080077b8   Data          21  ground_drive.o(.rodata.str1.1)
+    .L.str.18                                0x080077cd   Data          47  ground_drive.o(.rodata.str1.1)
+    .L.str.81                                0x080077fc   Data           6  ground_drive.o(.rodata.str1.1)
+    .L.str.33                                0x08007802   Data          45  ground_drive.o(.rodata.str1.1)
+    .L.str.7                                 0x0800782f   Data           4  ground_drive.o(.rodata.str1.1)
+    .L.str.38                                0x08007833   Data          27  ground_drive.o(.rodata.str1.1)
+    .L.str.16                                0x0800784e   Data           9  ground_drive.o(.rodata.str1.1)
+    .L.str.39                                0x08007857   Data          95  ground_drive.o(.rodata.str1.1)
+    .L.str.28                                0x080078b6   Data          45  ground_drive.o(.rodata.str1.1)
+    .L.str.22                                0x080078e3   Data          29  ground_drive.o(.rodata.str1.1)
+    .L.str.54                                0x08007900   Data          41  ground_drive.o(.rodata.str1.1)
+    .L.str.25                                0x08007929   Data          26  ground_drive.o(.rodata.str1.1)
+    .L.str.57                                0x08007943   Data          24  ground_drive.o(.rodata.str1.1)
+    .L.str.87                                0x0800795b   Data          23  ground_drive.o(.rodata.str1.1)
+    .L.str.69                                0x08007972   Data          30  ground_drive.o(.rodata.str1.1)
+    .L.str.55                                0x08007990   Data          25  ground_drive.o(.rodata.str1.1)
+    .L.str.9                                 0x080079a9   Data          24  ground_drive.o(.rodata.str1.1)
+    .L.str.75                                0x080079c1   Data          36  ground_drive.o(.rodata.str1.1)
+    .L.str.50                                0x080079e5   Data          24  ground_drive.o(.rodata.str1.1)
+    .L.str.68                                0x080079fd   Data          23  ground_drive.o(.rodata.str1.1)
+    .L.str.74                                0x08007a14   Data          32  ground_drive.o(.rodata.str1.1)
+    .L.str.51                                0x08007a34   Data          13  ground_drive.o(.rodata.str1.1)
+    .L.str.59                                0x08007a41   Data          38  ground_drive.o(.rodata.str1.1)
+    .L.str.47                                0x08007a67   Data          33  ground_drive.o(.rodata.str1.1)
+    .L.str.3                                 0x08007a88   Data           8  ground_drive.o(.rodata.str1.1)
+    .L.str.82                                0x08007a9c   Data          15  ground_drive.o(.rodata.str1.1)
+    .L.str.41                                0x08007aab   Data          16  ground_drive.o(.rodata.str1.1)
+    .L.str.10                                0x08007abb   Data           7  ground_drive.o(.rodata.str1.1)
+    .L.str.73                                0x08007ac2   Data          14  ground_drive.o(.rodata.str1.1)
+    .L.str.23                                0x08007ad0   Data          20  ground_drive.o(.rodata.str1.1)
+    .L.str.67                                0x08007ae4   Data          49  ground_drive.o(.rodata.str1.1)
+    .L.str.66                                0x08007b15   Data          59  ground_drive.o(.rodata.str1.1)
+    .L.str.17                                0x08007b4b   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.53                                0x08007b50   Data          34  ground_drive.o(.rodata.str1.1)
+    .L.str.26                                0x08007b72   Data          29  ground_drive.o(.rodata.str1.1)
+    .L.str.21                                0x08007b8f   Data          24  ground_drive.o(.rodata.str1.1)
+    .L.str.15                                0x08007ba7   Data           6  ground_drive.o(.rodata.str1.1)
+    .L.str.49                                0x08007bb8   Data          37  ground_drive.o(.rodata.str1.1)
+    .L.str.12                                0x08007bdd   Data          23  ground_drive.o(.rodata.str1.1)
+    .L.str.11                                0x08007bef   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.5                                 0x08007bf4   Data          31  ground_drive.o(.rodata.str1.1)
+    .L.str.4                                 0x08007c0e   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.71                                0x08007c13   Data          19  ground_drive.o(.rodata.str1.1)
+    .L.str.20                                0x08007c26   Data          21  ground_drive.o(.rodata.str1.1)
+    .L.str.1                                 0x08007c36   Data           5  ground_drive.o(.rodata.str1.1)
+    .L.str.72                                0x08007c3e   Data          34  ground_drive.o(.rodata.str1.1)
+    .L.str.78                                0x08007c63   Data          11  ground_drive.o(.rodata.str1.1)
+    .L.str.58                                0x08007c6e   Data          27  ground_drive.o(.rodata.str1.1)
+    .L.str.35                                0x08007c89   Data          59  ground_drive.o(.rodata.str1.1)
+    .L.str.40                                0x08007cc4   Data          61  ground_drive.o(.rodata.str1.1)
+    .L.str.56                                0x08007d01   Data          39  ground_drive.o(.rodata.str1.1)
+    .L.str.6                                 0x08007d28   Data           7  ground_drive.o(.rodata.str1.1)
+    .L.str.2                                 0x08007d2d   Data           2  ground_drive.o(.rodata.str1.1)
+    .L.str.14                                0x08007d2f   Data          30  ground_drive.o(.rodata.str1.1)
+    .L.str.8                                 0x08007d47   Data           6  ground_drive.o(.rodata.str1.1)
+    .L.str.13                                0x08007d62   Data          20  ground_drive.o(.rodata.str1.1)
+    .L.str.24                                0x08007d76   Data          56  ground_drive.o(.rodata.str1.1)
+    .L.str.37                                0x08007dae   Data          91  ground_drive.o(.rodata.str1.1)
+    .L.str                                   0x08007e0d   Data          66  motor_drv.o(.rodata.str1.1)
+    [Anonymous Symbol]                       0x08007e0d   Section        0  motor_drv.o(.rodata.str1.1)
+    .L.str.1                                 0x08007e4f   Data          32  motor_drv.o(.rodata.str1.1)
+    trim                                     0x08007e70   Data          16  ground_drive.o(.rodata.trim)
+    [Anonymous Symbol]                       0x08007e70   Section        0  ground_drive.o(.rodata.trim)
+    locale$$data                             0x08007ea0   Section      272  lc_ctype_c.o(locale$$data)
+    __lcctype_c_name                         0x08007ea4   Data           2  lc_ctype_c.o(locale$$data)
+    __lcctype_c_start                        0x08007eac   Data           0  lc_ctype_c.o(locale$$data)
+    __lcctype_c_end                          0x08007fb0   Data           0  lc_ctype_c.o(locale$$data)
+    locale$$data                             0x08007fb0   Section       28  lc_numeric_c.o(locale$$data)
+    __lcnum_c_name                           0x08007fb4   Data           2  lc_numeric_c.o(locale$$data)
+    __lcnum_c_start                          0x08007fbc   Data           0  lc_numeric_c.o(locale$$data)
+    __lcnum_c_point                          0x08007fc8   Data           0  lc_numeric_c.o(locale$$data)
+    __lcnum_c_thousands                      0x08007fca   Data           0  lc_numeric_c.o(locale$$data)
+    __lcnum_c_grouping                       0x08007fcb   Data           0  lc_numeric_c.o(locale$$data)
+    __lcnum_c_end                            0x08007fcc   Data           0  lc_numeric_c.o(locale$$data)
     _strtok_saves1                           0x20000004   Data           4  strtok.o(.data)
     .data                                    0x20000004   Section        4  strtok.o(.data)
     .bss                                     0x20000018   Section       96  libspace.o(.bss)
@@ -3568,15 +3617,19 @@ Image Symbol Table
     [Anonymous Symbol]                       0x20000b14   Section        0  ground_drive.o(.bss.sample_at)
     sample_dt                                0x20000b18   Data           4  ground_drive.o(.bss.sample_dt)
     [Anonymous Symbol]                       0x20000b18   Section        0  ground_drive.o(.bss.sample_dt)
-    started                                  0x20000b1c   Data           4  ground_drive.o(.bss.started)
-    [Anonymous Symbol]                       0x20000b1c   Section        0  ground_drive.o(.bss.started)
-    watching                                 0x20000b24   Data           1  ground_drive.o(.bss.watching)
-    [Anonymous Symbol]                       0x20000b24   Section        0  ground_drive.o(.bss.watching)
-    Heap_Mem                                 0x20000b28   Data        2048  startup_stm32f407xx.o(HEAP)
-    HEAP                                     0x20000b28   Section     2048  startup_stm32f407xx.o(HEAP)
-    Stack_Mem                                0x20001328   Data        8192  startup_stm32f407xx.o(STACK)
-    STACK                                    0x20001328   Section     8192  startup_stm32f407xx.o(STACK)
-    __initial_sp                             0x20003328   Data           0  startup_stm32f407xx.o(STACK)
+    sequence_active                          0x20000b1c   Data           1  ground_drive.o(.bss.sequence_active)
+    [Anonymous Symbol]                       0x20000b1c   Section        0  ground_drive.o(.bss.sequence_active)
+    sequence_stage                           0x20000b20   Data           4  ground_drive.o(.bss.sequence_stage)
+    [Anonymous Symbol]                       0x20000b20   Section        0  ground_drive.o(.bss.sequence_stage)
+    started                                  0x20000b24   Data           4  ground_drive.o(.bss.started)
+    [Anonymous Symbol]                       0x20000b24   Section        0  ground_drive.o(.bss.started)
+    watching                                 0x20000b2c   Data           1  ground_drive.o(.bss.watching)
+    [Anonymous Symbol]                       0x20000b2c   Section        0  ground_drive.o(.bss.watching)
+    Heap_Mem                                 0x20000b30   Data        2048  startup_stm32f407xx.o(HEAP)
+    HEAP                                     0x20000b30   Section     2048  startup_stm32f407xx.o(HEAP)
+    Stack_Mem                                0x20001330   Data        8192  startup_stm32f407xx.o(STACK)
+    STACK                                    0x20001330   Section     8192  startup_stm32f407xx.o(STACK)
+    __initial_sp                             0x20003330   Data           0  startup_stm32f407xx.o(STACK)
 
     Global Symbols
 
@@ -3884,53 +3937,53 @@ Image Symbol Table
     USART6_IRQHandler                        0x080044dd   Thumb Code    10  port_stm32.o(.text.USART6_IRQHandler)
     UsageFault_Handler                       0x080044e9   Thumb Code     4  stm32f4xx_it.o(.text.UsageFault_Handler)
     _sys_exit                                0x080045ad   Thumb Code     8  retarget.o(.text._sys_exit)
-    ground_drive_command                     0x08004825   Thumb Code   806  ground_drive.o(.text.ground_drive_command)
-    ground_drive_init                        0x08004b4d   Thumb Code   226  ground_drive.o(.text.ground_drive_init)
-    ground_drive_poll                        0x08004c31   Thumb Code  1298  ground_drive.o(.text.ground_drive_poll)
-    log_printf                               0x08005379   Thumb Code   102  debug_sys.o(.text.log_printf)
-    main                                     0x080053e1   Thumb Code    36  main.o(.text.main)
-    motor_drv_error_count                    0x08005405   Thumb Code    12  motor_drv.o(.text.motor_drv_error_count)
-    motor_drv_init                           0x08005411   Thumb Code   234  motor_drv.o(.text.motor_drv_init)
-    motor_drv_read_battery_mv                0x080054fd   Thumb Code    74  motor_drv.o(.text.motor_drv_read_battery_mv)
-    motor_drv_read_counts                    0x08005549   Thumb Code   100  motor_drv.o(.text.motor_drv_read_counts)
-    motor_drv_set_pwm                        0x080055ad   Thumb Code    92  motor_drv.o(.text.motor_drv_set_pwm)
-    motor_drv_set_speed                      0x08005609   Thumb Code    92  motor_drv.o(.text.motor_drv_set_speed)
-    port_i2c_probe                           0x08005aed   Thumb Code    42  port_stm32.o(.text.port_i2c_probe)
-    port_i2c_read                            0x08005b19   Thumb Code    92  port_stm32.o(.text.port_i2c_read)
-    port_i2c_write                           0x08005b75   Thumb Code    92  port_stm32.o(.text.port_i2c_write)
-    port_idle                                0x08005bd1   Thumb Code     2  port_stm32.o(.text.port_idle)
-    port_init                                0x08005bd5   Thumb Code    64  port_stm32.o(.text.port_init)
-    port_key_down                            0x08005c15   Thumb Code   150  port_stm32.o(.text.port_key_down)
-    port_led                                 0x08005cad   Thumb Code    50  port_stm32.o(.text.port_led)
-    port_millis                              0x08005ce1   Thumb Code     8  port_stm32.o(.text.port_millis)
-    port_uart_flush_rx                       0x08005ce9   Thumb Code    44  port_stm32.o(.text.port_uart_flush_rx)
-    port_uart_read_byte                      0x08005d15   Thumb Code    88  port_stm32.o(.text.port_uart_read_byte)
-    port_uart_rx_fault                       0x08005d6d   Thumb Code    64  port_stm32.o(.text.port_uart_rx_fault)
-    port_uart_write                          0x08005dad   Thumb Code    72  port_stm32.o(.text.port_uart_write)
-    sys_wait_ms                              0x08006629   Thumb Code    40  debug_sys.o(.text.sys_wait_ms)
-    _btod_d2e                                0x0800687f   Thumb Code    62  btod.o(CL$$btod_d2e)
-    _d2e_denorm_low                          0x080068bd   Thumb Code    70  btod.o(CL$$btod_d2e_denorm_low)
-    _d2e_norm_op1                            0x08006903   Thumb Code    96  btod.o(CL$$btod_d2e_norm_op1)
-    __btod_div_common                        0x08006965   Thumb Code   696  btod.o(CL$$btod_div_common)
-    _e2e                                     0x08006c9d   Thumb Code   220  btod.o(CL$$btod_e2e)
-    _btod_ediv                               0x08006d79   Thumb Code    42  btod.o(CL$$btod_ediv)
-    _btod_emul                               0x08006da3   Thumb Code    42  btod.o(CL$$btod_emul)
-    __btod_mult_common                       0x08006dcd   Thumb Code   580  btod.o(CL$$btod_mult_common)
-    __ARM_fpclassify                         0x08007011   Thumb Code    48  fpclassify.o(i.__ARM_fpclassify)
-    _is_digit                                0x08007041   Thumb Code    14  __printf_wp.o(i._is_digit)
-    _get_lc_ctype                            0x08007051   Thumb Code    44  lc_ctype_c.o(locale$$code)
-    _get_lc_numeric                          0x0800707d   Thumb Code    44  lc_numeric_c.o(locale$$code)
-    _fp_init                                 0x080070a9   Thumb Code    26  fpinit.o(x$fpl$fpinit)
-    __fplib_config_fpu_vfp                   0x080070c1   Thumb Code     0  fpinit.o(x$fpl$fpinit)
-    __fplib_config_pureend_doubles           0x080070c1   Thumb Code     0  fpinit.o(x$fpl$fpinit)
-    _printf_fp_dec                           0x080070c3   Thumb Code     4  printf1.o(x$fpl$printf1)
-    _printf_fp_hex                           0x080070c7   Thumb Code     4  printf2.o(x$fpl$printf2)
-    __I$use$fp                               0x080070ca   Number         0  usenofp.o(x$fpl$usenofp)
-    AHBPrescTable                            0x080071c8   Data          16  system_stm32f4xx.o(.rodata.AHBPrescTable)
-    APBPrescTable                            0x080071d8   Data           8  system_stm32f4xx.o(.rodata.APBPrescTable)
-    Region$$Table$$Base                      0x08007b58   Number         0  anon$$obj.o(Region$$Table)
-    Region$$Table$$Limit                     0x08007b78   Number         0  anon$$obj.o(Region$$Table)
-    __ctype                                  0x08007b85   Data           0  lc_ctype_c.o(locale$$data)
+    ground_drive_command                     0x080048e9   Thumb Code   806  ground_drive.o(.text.ground_drive_command)
+    ground_drive_init                        0x08004c11   Thumb Code   226  ground_drive.o(.text.ground_drive_init)
+    ground_drive_poll                        0x08004cf5   Thumb Code  1298  ground_drive.o(.text.ground_drive_poll)
+    log_printf                               0x08005451   Thumb Code   102  debug_sys.o(.text.log_printf)
+    main                                     0x080054b9   Thumb Code    36  main.o(.text.main)
+    motor_drv_error_count                    0x080054dd   Thumb Code    12  motor_drv.o(.text.motor_drv_error_count)
+    motor_drv_init                           0x080054e9   Thumb Code   234  motor_drv.o(.text.motor_drv_init)
+    motor_drv_read_battery_mv                0x080055d5   Thumb Code    74  motor_drv.o(.text.motor_drv_read_battery_mv)
+    motor_drv_read_counts                    0x08005621   Thumb Code   100  motor_drv.o(.text.motor_drv_read_counts)
+    motor_drv_set_pwm                        0x08005685   Thumb Code    92  motor_drv.o(.text.motor_drv_set_pwm)
+    motor_drv_set_speed                      0x080056e1   Thumb Code    92  motor_drv.o(.text.motor_drv_set_speed)
+    port_i2c_probe                           0x08005c25   Thumb Code    42  port_stm32.o(.text.port_i2c_probe)
+    port_i2c_read                            0x08005c51   Thumb Code    92  port_stm32.o(.text.port_i2c_read)
+    port_i2c_write                           0x08005cad   Thumb Code    92  port_stm32.o(.text.port_i2c_write)
+    port_idle                                0x08005d09   Thumb Code     2  port_stm32.o(.text.port_idle)
+    port_init                                0x08005d0d   Thumb Code    64  port_stm32.o(.text.port_init)
+    port_key_down                            0x08005d4d   Thumb Code   150  port_stm32.o(.text.port_key_down)
+    port_led                                 0x08005de5   Thumb Code    50  port_stm32.o(.text.port_led)
+    port_millis                              0x08005e19   Thumb Code     8  port_stm32.o(.text.port_millis)
+    port_uart_flush_rx                       0x08005e21   Thumb Code    44  port_stm32.o(.text.port_uart_flush_rx)
+    port_uart_read_byte                      0x08005e4d   Thumb Code    88  port_stm32.o(.text.port_uart_read_byte)
+    port_uart_rx_fault                       0x08005ea5   Thumb Code    64  port_stm32.o(.text.port_uart_rx_fault)
+    port_uart_write                          0x08005ee5   Thumb Code    72  port_stm32.o(.text.port_uart_write)
+    sys_wait_ms                              0x080067e9   Thumb Code    40  debug_sys.o(.text.sys_wait_ms)
+    _btod_d2e                                0x08006a3f   Thumb Code    62  btod.o(CL$$btod_d2e)
+    _d2e_denorm_low                          0x08006a7d   Thumb Code    70  btod.o(CL$$btod_d2e_denorm_low)
+    _d2e_norm_op1                            0x08006ac3   Thumb Code    96  btod.o(CL$$btod_d2e_norm_op1)
+    __btod_div_common                        0x08006b25   Thumb Code   696  btod.o(CL$$btod_div_common)
+    _e2e                                     0x08006e5d   Thumb Code   220  btod.o(CL$$btod_e2e)
+    _btod_ediv                               0x08006f39   Thumb Code    42  btod.o(CL$$btod_ediv)
+    _btod_emul                               0x08006f63   Thumb Code    42  btod.o(CL$$btod_emul)
+    __btod_mult_common                       0x08006f8d   Thumb Code   580  btod.o(CL$$btod_mult_common)
+    __ARM_fpclassify                         0x080071d1   Thumb Code    48  fpclassify.o(i.__ARM_fpclassify)
+    _is_digit                                0x08007201   Thumb Code    14  __printf_wp.o(i._is_digit)
+    _get_lc_ctype                            0x08007211   Thumb Code    44  lc_ctype_c.o(locale$$code)
+    _get_lc_numeric                          0x0800723d   Thumb Code    44  lc_numeric_c.o(locale$$code)
+    _fp_init                                 0x08007269   Thumb Code    26  fpinit.o(x$fpl$fpinit)
+    __fplib_config_fpu_vfp                   0x08007281   Thumb Code     0  fpinit.o(x$fpl$fpinit)
+    __fplib_config_pureend_doubles           0x08007281   Thumb Code     0  fpinit.o(x$fpl$fpinit)
+    _printf_fp_dec                           0x08007283   Thumb Code     4  printf1.o(x$fpl$printf1)
+    _printf_fp_hex                           0x08007287   Thumb Code     4  printf2.o(x$fpl$printf2)
+    __I$use$fp                               0x0800728a   Number         0  usenofp.o(x$fpl$usenofp)
+    AHBPrescTable                            0x08007388   Data          16  system_stm32f4xx.o(.rodata.AHBPrescTable)
+    APBPrescTable                            0x08007398   Data           8  system_stm32f4xx.o(.rodata.APBPrescTable)
+    Region$$Table$$Base                      0x08007e80   Number         0  anon$$obj.o(Region$$Table)
+    Region$$Table$$Limit                     0x08007ea0   Number         0  anon$$obj.o(Region$$Table)
+    __ctype                                  0x08007ead   Data           0  lc_ctype_c.o(locale$$data)
     __ARM_use_no_argv                        0x20000000   Data           4  main.o(.ARM.use_no_argv)
     SystemCoreClock                          0x20000008   Data           4  system_stm32f4xx.o(.data.SystemCoreClock)
     uwTickFreq                               0x2000000c   Data           1  stm32f4xx_hal.o(.data.uwTickFreq)
@@ -3942,7 +3995,7 @@ Image Symbol Table
     huart2                                   0x2000015c   Data          72  port_stm32.o(.bss.huart2)
     huart3                                   0x200001a4   Data          72  port_stm32.o(.bss.huart3)
     huart6                                   0x200001ec   Data          72  port_stm32.o(.bss.huart6)
-    uwTick                                   0x20000b20   Data           4  stm32f4xx_hal.o(.bss.uwTick)
+    uwTick                                   0x20000b28   Data           4  stm32f4xx_hal.o(.bss.uwTick)
 
 
 
@@ -3952,416 +4005,424 @@ Memory Map of the image
 
   Image Entry point : 0x080002d5
 
-  Load Region LR_IROM1 (Base: 0x08000000, Size: 0x00007cc0, Max: 0x00100000, ABSOLUTE)
+  Load Region LR_IROM1 (Base: 0x08000000, Size: 0x00007fe8, Max: 0x00100000, ABSOLUTE)
 
-    Execution Region ER_IROM1 (Exec base: 0x08000000, Load base: 0x08000000, Size: 0x00007ca4, Max: 0x00100000, ABSOLUTE)
+    Execution Region ER_IROM1 (Exec base: 0x08000000, Load base: 0x08000000, Size: 0x00007fcc, Max: 0x00100000, ABSOLUTE)
 
     Exec Addr    Load Addr    Size         Type   Attr      Idx    E Section Name        Object
 
     0x08000000   0x08000000   0x00000188   Data   RO            3    RESET               startup_stm32f407xx.o
-    0x08000188   0x08000188   0x00000008   Code   RO         1400  * !!!main             c_w.l(__main.o)
-    0x08000190   0x08000190   0x00000034   Code   RO         1742    !!!scatter          c_w.l(__scatter.o)
-    0x080001c4   0x080001c4   0x0000001a   Code   RO         1744    !!handler_copy      c_w.l(__scatter_copy.o)
+    0x08000188   0x08000188   0x00000008   Code   RO         1409  * !!!main             c_w.l(__main.o)
+    0x08000190   0x08000190   0x00000034   Code   RO         1751    !!!scatter          c_w.l(__scatter.o)
+    0x080001c4   0x080001c4   0x0000001a   Code   RO         1753    !!handler_copy      c_w.l(__scatter_copy.o)
     0x080001de   0x080001de   0x00000002   PAD
-    0x080001e0   0x080001e0   0x0000001c   Code   RO         1746    !!handler_zi        c_w.l(__scatter_zi.o)
-    0x080001fc   0x080001fc   0x00000000   Code   RO         1497    .ARM.Collect$$_printf_percent$$00000000  c_w.l(_printf_percent.o)
-    0x080001fc   0x080001fc   0x00000006   Code   RO         1486    .ARM.Collect$$_printf_percent$$00000001  c_w.l(_printf_n.o)
-    0x08000202   0x08000202   0x00000006   Code   RO         1488    .ARM.Collect$$_printf_percent$$00000002  c_w.l(_printf_p.o)
-    0x08000208   0x08000208   0x00000006   Code   RO         1493    .ARM.Collect$$_printf_percent$$00000003  c_w.l(_printf_f.o)
-    0x0800020e   0x0800020e   0x00000006   Code   RO         1494    .ARM.Collect$$_printf_percent$$00000004  c_w.l(_printf_e.o)
-    0x08000214   0x08000214   0x00000006   Code   RO         1495    .ARM.Collect$$_printf_percent$$00000005  c_w.l(_printf_g.o)
-    0x0800021a   0x0800021a   0x00000006   Code   RO         1496    .ARM.Collect$$_printf_percent$$00000006  c_w.l(_printf_a.o)
-    0x08000220   0x08000220   0x0000000a   Code   RO         1501    .ARM.Collect$$_printf_percent$$00000007  c_w.l(_printf_ll.o)
-    0x0800022a   0x0800022a   0x00000006   Code   RO         1490    .ARM.Collect$$_printf_percent$$00000008  c_w.l(_printf_i.o)
-    0x08000230   0x08000230   0x00000006   Code   RO         1491    .ARM.Collect$$_printf_percent$$00000009  c_w.l(_printf_d.o)
-    0x08000236   0x08000236   0x00000006   Code   RO         1492    .ARM.Collect$$_printf_percent$$0000000A  c_w.l(_printf_u.o)
-    0x0800023c   0x0800023c   0x00000006   Code   RO         1489    .ARM.Collect$$_printf_percent$$0000000B  c_w.l(_printf_o.o)
-    0x08000242   0x08000242   0x00000006   Code   RO         1487    .ARM.Collect$$_printf_percent$$0000000C  c_w.l(_printf_x.o)
-    0x08000248   0x08000248   0x00000006   Code   RO         1498    .ARM.Collect$$_printf_percent$$0000000D  c_w.l(_printf_lli.o)
-    0x0800024e   0x0800024e   0x00000006   Code   RO         1499    .ARM.Collect$$_printf_percent$$0000000E  c_w.l(_printf_lld.o)
-    0x08000254   0x08000254   0x00000006   Code   RO         1500    .ARM.Collect$$_printf_percent$$0000000F  c_w.l(_printf_llu.o)
-    0x0800025a   0x0800025a   0x00000006   Code   RO         1505    .ARM.Collect$$_printf_percent$$00000010  c_w.l(_printf_llo.o)
-    0x08000260   0x08000260   0x00000006   Code   RO         1506    .ARM.Collect$$_printf_percent$$00000011  c_w.l(_printf_llx.o)
-    0x08000266   0x08000266   0x0000000a   Code   RO         1502    .ARM.Collect$$_printf_percent$$00000012  c_w.l(_printf_l.o)
-    0x08000270   0x08000270   0x00000006   Code   RO         1484    .ARM.Collect$$_printf_percent$$00000013  c_w.l(_printf_c.o)
-    0x08000276   0x08000276   0x00000006   Code   RO         1485    .ARM.Collect$$_printf_percent$$00000014  c_w.l(_printf_s.o)
-    0x0800027c   0x0800027c   0x00000006   Code   RO         1503    .ARM.Collect$$_printf_percent$$00000015  c_w.l(_printf_lc.o)
-    0x08000282   0x08000282   0x00000006   Code   RO         1504    .ARM.Collect$$_printf_percent$$00000016  c_w.l(_printf_ls.o)
-    0x08000288   0x08000288   0x00000004   Code   RO         1558    .ARM.Collect$$_printf_percent$$00000017  c_w.l(_printf_percent_end.o)
-    0x0800028c   0x0800028c   0x00000002   Code   RO         1615    .ARM.Collect$$libinit$$00000000  c_w.l(libinit.o)
-    0x0800028e   0x0800028e   0x00000004   Code   RO         1616    .ARM.Collect$$libinit$$00000001  c_w.l(libinit2.o)
-    0x08000292   0x08000292   0x00000000   Code   RO         1619    .ARM.Collect$$libinit$$00000004  c_w.l(libinit2.o)
-    0x08000292   0x08000292   0x00000000   Code   RO         1622    .ARM.Collect$$libinit$$0000000A  c_w.l(libinit2.o)
-    0x08000292   0x08000292   0x00000000   Code   RO         1624    .ARM.Collect$$libinit$$0000000C  c_w.l(libinit2.o)
-    0x08000292   0x08000292   0x00000000   Code   RO         1626    .ARM.Collect$$libinit$$0000000E  c_w.l(libinit2.o)
-    0x08000292   0x08000292   0x00000006   Code   RO         1627    .ARM.Collect$$libinit$$0000000F  c_w.l(libinit2.o)
-    0x08000298   0x08000298   0x00000000   Code   RO         1629    .ARM.Collect$$libinit$$00000011  c_w.l(libinit2.o)
-    0x08000298   0x08000298   0x0000000c   Code   RO         1630    .ARM.Collect$$libinit$$00000012  c_w.l(libinit2.o)
-    0x080002a4   0x080002a4   0x00000000   Code   RO         1631    .ARM.Collect$$libinit$$00000013  c_w.l(libinit2.o)
-    0x080002a4   0x080002a4   0x00000000   Code   RO         1633    .ARM.Collect$$libinit$$00000015  c_w.l(libinit2.o)
-    0x080002a4   0x080002a4   0x0000000a   Code   RO         1634    .ARM.Collect$$libinit$$00000016  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1635    .ARM.Collect$$libinit$$00000017  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1637    .ARM.Collect$$libinit$$00000019  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1639    .ARM.Collect$$libinit$$0000001B  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1641    .ARM.Collect$$libinit$$0000001D  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1643    .ARM.Collect$$libinit$$0000001F  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1645    .ARM.Collect$$libinit$$00000021  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1647    .ARM.Collect$$libinit$$00000023  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1649    .ARM.Collect$$libinit$$00000025  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1653    .ARM.Collect$$libinit$$0000002C  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1655    .ARM.Collect$$libinit$$0000002E  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1657    .ARM.Collect$$libinit$$00000030  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000000   Code   RO         1659    .ARM.Collect$$libinit$$00000032  c_w.l(libinit2.o)
-    0x080002ae   0x080002ae   0x00000002   Code   RO         1660    .ARM.Collect$$libinit$$00000033  c_w.l(libinit2.o)
-    0x080002b0   0x080002b0   0x00000002   Code   RO         1707    .ARM.Collect$$libshutdown$$00000000  c_w.l(libshutdown.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1725    .ARM.Collect$$libshutdown$$00000002  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1727    .ARM.Collect$$libshutdown$$00000004  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1730    .ARM.Collect$$libshutdown$$00000007  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1733    .ARM.Collect$$libshutdown$$0000000A  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1735    .ARM.Collect$$libshutdown$$0000000C  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000000   Code   RO         1738    .ARM.Collect$$libshutdown$$0000000F  c_w.l(libshutdown2.o)
-    0x080002b2   0x080002b2   0x00000002   Code   RO         1739    .ARM.Collect$$libshutdown$$00000010  c_w.l(libshutdown2.o)
-    0x080002b4   0x080002b4   0x00000000   Code   RO         1407    .ARM.Collect$$rtentry$$00000000  c_w.l(__rtentry.o)
-    0x080002b4   0x080002b4   0x00000000   Code   RO         1520    .ARM.Collect$$rtentry$$00000002  c_w.l(__rtentry2.o)
-    0x080002b4   0x080002b4   0x00000006   Code   RO         1532    .ARM.Collect$$rtentry$$00000004  c_w.l(__rtentry4.o)
-    0x080002ba   0x080002ba   0x00000000   Code   RO         1522    .ARM.Collect$$rtentry$$00000009  c_w.l(__rtentry2.o)
-    0x080002ba   0x080002ba   0x00000004   Code   RO         1523    .ARM.Collect$$rtentry$$0000000A  c_w.l(__rtentry2.o)
-    0x080002be   0x080002be   0x00000000   Code   RO         1525    .ARM.Collect$$rtentry$$0000000C  c_w.l(__rtentry2.o)
-    0x080002be   0x080002be   0x00000008   Code   RO         1526    .ARM.Collect$$rtentry$$0000000D  c_w.l(__rtentry2.o)
-    0x080002c6   0x080002c6   0x00000002   Code   RO         1666    .ARM.Collect$$rtexit$$00000000  c_w.l(rtexit.o)
-    0x080002c8   0x080002c8   0x00000000   Code   RO         1681    .ARM.Collect$$rtexit$$00000002  c_w.l(rtexit2.o)
-    0x080002c8   0x080002c8   0x00000004   Code   RO         1682    .ARM.Collect$$rtexit$$00000003  c_w.l(rtexit2.o)
-    0x080002cc   0x080002cc   0x00000006   Code   RO         1683    .ARM.Collect$$rtexit$$00000004  c_w.l(rtexit2.o)
+    0x080001e0   0x080001e0   0x0000001c   Code   RO         1755    !!handler_zi        c_w.l(__scatter_zi.o)
+    0x080001fc   0x080001fc   0x00000000   Code   RO         1506    .ARM.Collect$$_printf_percent$$00000000  c_w.l(_printf_percent.o)
+    0x080001fc   0x080001fc   0x00000006   Code   RO         1495    .ARM.Collect$$_printf_percent$$00000001  c_w.l(_printf_n.o)
+    0x08000202   0x08000202   0x00000006   Code   RO         1497    .ARM.Collect$$_printf_percent$$00000002  c_w.l(_printf_p.o)
+    0x08000208   0x08000208   0x00000006   Code   RO         1502    .ARM.Collect$$_printf_percent$$00000003  c_w.l(_printf_f.o)
+    0x0800020e   0x0800020e   0x00000006   Code   RO         1503    .ARM.Collect$$_printf_percent$$00000004  c_w.l(_printf_e.o)
+    0x08000214   0x08000214   0x00000006   Code   RO         1504    .ARM.Collect$$_printf_percent$$00000005  c_w.l(_printf_g.o)
+    0x0800021a   0x0800021a   0x00000006   Code   RO         1505    .ARM.Collect$$_printf_percent$$00000006  c_w.l(_printf_a.o)
+    0x08000220   0x08000220   0x0000000a   Code   RO         1510    .ARM.Collect$$_printf_percent$$00000007  c_w.l(_printf_ll.o)
+    0x0800022a   0x0800022a   0x00000006   Code   RO         1499    .ARM.Collect$$_printf_percent$$00000008  c_w.l(_printf_i.o)
+    0x08000230   0x08000230   0x00000006   Code   RO         1500    .ARM.Collect$$_printf_percent$$00000009  c_w.l(_printf_d.o)
+    0x08000236   0x08000236   0x00000006   Code   RO         1501    .ARM.Collect$$_printf_percent$$0000000A  c_w.l(_printf_u.o)
+    0x0800023c   0x0800023c   0x00000006   Code   RO         1498    .ARM.Collect$$_printf_percent$$0000000B  c_w.l(_printf_o.o)
+    0x08000242   0x08000242   0x00000006   Code   RO         1496    .ARM.Collect$$_printf_percent$$0000000C  c_w.l(_printf_x.o)
+    0x08000248   0x08000248   0x00000006   Code   RO         1507    .ARM.Collect$$_printf_percent$$0000000D  c_w.l(_printf_lli.o)
+    0x0800024e   0x0800024e   0x00000006   Code   RO         1508    .ARM.Collect$$_printf_percent$$0000000E  c_w.l(_printf_lld.o)
+    0x08000254   0x08000254   0x00000006   Code   RO         1509    .ARM.Collect$$_printf_percent$$0000000F  c_w.l(_printf_llu.o)
+    0x0800025a   0x0800025a   0x00000006   Code   RO         1514    .ARM.Collect$$_printf_percent$$00000010  c_w.l(_printf_llo.o)
+    0x08000260   0x08000260   0x00000006   Code   RO         1515    .ARM.Collect$$_printf_percent$$00000011  c_w.l(_printf_llx.o)
+    0x08000266   0x08000266   0x0000000a   Code   RO         1511    .ARM.Collect$$_printf_percent$$00000012  c_w.l(_printf_l.o)
+    0x08000270   0x08000270   0x00000006   Code   RO         1493    .ARM.Collect$$_printf_percent$$00000013  c_w.l(_printf_c.o)
+    0x08000276   0x08000276   0x00000006   Code   RO         1494    .ARM.Collect$$_printf_percent$$00000014  c_w.l(_printf_s.o)
+    0x0800027c   0x0800027c   0x00000006   Code   RO         1512    .ARM.Collect$$_printf_percent$$00000015  c_w.l(_printf_lc.o)
+    0x08000282   0x08000282   0x00000006   Code   RO         1513    .ARM.Collect$$_printf_percent$$00000016  c_w.l(_printf_ls.o)
+    0x08000288   0x08000288   0x00000004   Code   RO         1567    .ARM.Collect$$_printf_percent$$00000017  c_w.l(_printf_percent_end.o)
+    0x0800028c   0x0800028c   0x00000002   Code   RO         1624    .ARM.Collect$$libinit$$00000000  c_w.l(libinit.o)
+    0x0800028e   0x0800028e   0x00000004   Code   RO         1625    .ARM.Collect$$libinit$$00000001  c_w.l(libinit2.o)
+    0x08000292   0x08000292   0x00000000   Code   RO         1628    .ARM.Collect$$libinit$$00000004  c_w.l(libinit2.o)
+    0x08000292   0x08000292   0x00000000   Code   RO         1631    .ARM.Collect$$libinit$$0000000A  c_w.l(libinit2.o)
+    0x08000292   0x08000292   0x00000000   Code   RO         1633    .ARM.Collect$$libinit$$0000000C  c_w.l(libinit2.o)
+    0x08000292   0x08000292   0x00000000   Code   RO         1635    .ARM.Collect$$libinit$$0000000E  c_w.l(libinit2.o)
+    0x08000292   0x08000292   0x00000006   Code   RO         1636    .ARM.Collect$$libinit$$0000000F  c_w.l(libinit2.o)
+    0x08000298   0x08000298   0x00000000   Code   RO         1638    .ARM.Collect$$libinit$$00000011  c_w.l(libinit2.o)
+    0x08000298   0x08000298   0x0000000c   Code   RO         1639    .ARM.Collect$$libinit$$00000012  c_w.l(libinit2.o)
+    0x080002a4   0x080002a4   0x00000000   Code   RO         1640    .ARM.Collect$$libinit$$00000013  c_w.l(libinit2.o)
+    0x080002a4   0x080002a4   0x00000000   Code   RO         1642    .ARM.Collect$$libinit$$00000015  c_w.l(libinit2.o)
+    0x080002a4   0x080002a4   0x0000000a   Code   RO         1643    .ARM.Collect$$libinit$$00000016  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1644    .ARM.Collect$$libinit$$00000017  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1646    .ARM.Collect$$libinit$$00000019  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1648    .ARM.Collect$$libinit$$0000001B  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1650    .ARM.Collect$$libinit$$0000001D  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1652    .ARM.Collect$$libinit$$0000001F  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1654    .ARM.Collect$$libinit$$00000021  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1656    .ARM.Collect$$libinit$$00000023  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1658    .ARM.Collect$$libinit$$00000025  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1662    .ARM.Collect$$libinit$$0000002C  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1664    .ARM.Collect$$libinit$$0000002E  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1666    .ARM.Collect$$libinit$$00000030  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000000   Code   RO         1668    .ARM.Collect$$libinit$$00000032  c_w.l(libinit2.o)
+    0x080002ae   0x080002ae   0x00000002   Code   RO         1669    .ARM.Collect$$libinit$$00000033  c_w.l(libinit2.o)
+    0x080002b0   0x080002b0   0x00000002   Code   RO         1716    .ARM.Collect$$libshutdown$$00000000  c_w.l(libshutdown.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1734    .ARM.Collect$$libshutdown$$00000002  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1736    .ARM.Collect$$libshutdown$$00000004  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1739    .ARM.Collect$$libshutdown$$00000007  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1742    .ARM.Collect$$libshutdown$$0000000A  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1744    .ARM.Collect$$libshutdown$$0000000C  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000000   Code   RO         1747    .ARM.Collect$$libshutdown$$0000000F  c_w.l(libshutdown2.o)
+    0x080002b2   0x080002b2   0x00000002   Code   RO         1748    .ARM.Collect$$libshutdown$$00000010  c_w.l(libshutdown2.o)
+    0x080002b4   0x080002b4   0x00000000   Code   RO         1416    .ARM.Collect$$rtentry$$00000000  c_w.l(__rtentry.o)
+    0x080002b4   0x080002b4   0x00000000   Code   RO         1529    .ARM.Collect$$rtentry$$00000002  c_w.l(__rtentry2.o)
+    0x080002b4   0x080002b4   0x00000006   Code   RO         1541    .ARM.Collect$$rtentry$$00000004  c_w.l(__rtentry4.o)
+    0x080002ba   0x080002ba   0x00000000   Code   RO         1531    .ARM.Collect$$rtentry$$00000009  c_w.l(__rtentry2.o)
+    0x080002ba   0x080002ba   0x00000004   Code   RO         1532    .ARM.Collect$$rtentry$$0000000A  c_w.l(__rtentry2.o)
+    0x080002be   0x080002be   0x00000000   Code   RO         1534    .ARM.Collect$$rtentry$$0000000C  c_w.l(__rtentry2.o)
+    0x080002be   0x080002be   0x00000008   Code   RO         1535    .ARM.Collect$$rtentry$$0000000D  c_w.l(__rtentry2.o)
+    0x080002c6   0x080002c6   0x00000002   Code   RO         1675    .ARM.Collect$$rtexit$$00000000  c_w.l(rtexit.o)
+    0x080002c8   0x080002c8   0x00000000   Code   RO         1690    .ARM.Collect$$rtexit$$00000002  c_w.l(rtexit2.o)
+    0x080002c8   0x080002c8   0x00000004   Code   RO         1691    .ARM.Collect$$rtexit$$00000003  c_w.l(rtexit2.o)
+    0x080002cc   0x080002cc   0x00000006   Code   RO         1692    .ARM.Collect$$rtexit$$00000004  c_w.l(rtexit2.o)
     0x080002d2   0x080002d2   0x00000002   PAD
     0x080002d4   0x080002d4   0x00000040   Code   RO            4  * .text               startup_stm32f407xx.o
-    0x08000314   0x08000314   0x00000002   Code   RO         1376    .text               c_w.l(use_no_semi_2.o)
+    0x08000314   0x08000314   0x00000002   Code   RO         1385    .text               c_w.l(use_no_semi_2.o)
     0x08000316   0x08000316   0x00000002   PAD
-    0x08000318   0x08000318   0x00000008   Code   RO         1381    .text               c_w.l(rt_errno_addr_intlibspace.o)
-    0x08000320   0x08000320   0x000000f0   Code   RO         1383    .text               c_w.l(lludivv7m.o)
-    0x08000410   0x08000410   0x00000034   Code   RO         1385    .text               c_w.l(vsnprintf.o)
-    0x08000444   0x08000444   0x00000070   Code   RO         1387    .text               c_w.l(strtol.o)
-    0x080004b4   0x080004b4   0x0000000c   Code   RO         1389    .text               c_w.l(strtok.o)
-    0x080004c0   0x080004c0   0x00000044   Code   RO         1392    .text               c_w.l(rt_memclr.o)
-    0x08000504   0x08000504   0x0000004e   Code   RO         1394    .text               c_w.l(rt_memclr_w.o)
+    0x08000318   0x08000318   0x00000008   Code   RO         1390    .text               c_w.l(rt_errno_addr_intlibspace.o)
+    0x08000320   0x08000320   0x000000f0   Code   RO         1392    .text               c_w.l(lludivv7m.o)
+    0x08000410   0x08000410   0x00000034   Code   RO         1394    .text               c_w.l(vsnprintf.o)
+    0x08000444   0x08000444   0x00000070   Code   RO         1396    .text               c_w.l(strtol.o)
+    0x080004b4   0x080004b4   0x0000000c   Code   RO         1398    .text               c_w.l(strtok.o)
+    0x080004c0   0x080004c0   0x00000044   Code   RO         1401    .text               c_w.l(rt_memclr.o)
+    0x08000504   0x08000504   0x0000004e   Code   RO         1403    .text               c_w.l(rt_memclr_w.o)
     0x08000552   0x08000552   0x00000006   PAD
-    0x08000558   0x08000558   0x0000007c   Code   RO         1396    .text               c_w.l(strcmpv7em.o)
-    0x080005d4   0x080005d4   0x00000006   Code   RO         1398    .text               c_w.l(heapauxi.o)
+    0x08000558   0x08000558   0x0000007c   Code   RO         1405    .text               c_w.l(strcmpv7em.o)
+    0x080005d4   0x080005d4   0x00000006   Code   RO         1407    .text               c_w.l(heapauxi.o)
     0x080005da   0x080005da   0x00000002   PAD
-    0x080005dc   0x080005dc   0x00000008   Code   RO         1402    .text               c_w.l(libspace.o)
-    0x080005e4   0x080005e4   0x00000002   Code   RO         1405    .text               c_w.l(use_no_semi.o)
+    0x080005dc   0x080005dc   0x00000008   Code   RO         1411    .text               c_w.l(libspace.o)
+    0x080005e4   0x080005e4   0x00000002   Code   RO         1414    .text               c_w.l(use_no_semi.o)
     0x080005e6   0x080005e6   0x00000002   PAD
-    0x080005e8   0x080005e8   0x00000010   Code   RO         1408    .text               c_w.l(rt_ctype_table.o)
-    0x080005f8   0x080005f8   0x0000004e   Code   RO         1416    .text               c_w.l(_printf_pad.o)
-    0x08000646   0x08000646   0x00000024   Code   RO         1418    .text               c_w.l(_printf_truncate.o)
-    0x0800066a   0x0800066a   0x00000052   Code   RO         1420    .text               c_w.l(_printf_str.o)
-    0x080006bc   0x080006bc   0x00000078   Code   RO         1422    .text               c_w.l(_printf_dec.o)
-    0x08000734   0x08000734   0x00000028   Code   RO         1424    .text               c_w.l(_printf_charcount.o)
-    0x0800075c   0x0800075c   0x00000030   Code   RO         1426    .text               c_w.l(_printf_char_common.o)
-    0x0800078c   0x0800078c   0x0000000a   Code   RO         1428    .text               c_w.l(_sputc.o)
-    0x08000796   0x08000796   0x00000010   Code   RO         1430    .text               c_w.l(_snputc.o)
+    0x080005e8   0x080005e8   0x00000010   Code   RO         1417    .text               c_w.l(rt_ctype_table.o)
+    0x080005f8   0x080005f8   0x0000004e   Code   RO         1425    .text               c_w.l(_printf_pad.o)
+    0x08000646   0x08000646   0x00000024   Code   RO         1427    .text               c_w.l(_printf_truncate.o)
+    0x0800066a   0x0800066a   0x00000052   Code   RO         1429    .text               c_w.l(_printf_str.o)
+    0x080006bc   0x080006bc   0x00000078   Code   RO         1431    .text               c_w.l(_printf_dec.o)
+    0x08000734   0x08000734   0x00000028   Code   RO         1433    .text               c_w.l(_printf_charcount.o)
+    0x0800075c   0x0800075c   0x00000030   Code   RO         1435    .text               c_w.l(_printf_char_common.o)
+    0x0800078c   0x0800078c   0x0000000a   Code   RO         1437    .text               c_w.l(_sputc.o)
+    0x08000796   0x08000796   0x00000010   Code   RO         1439    .text               c_w.l(_snputc.o)
     0x080007a6   0x080007a6   0x00000002   PAD
-    0x080007a8   0x080007a8   0x000000bc   Code   RO         1432    .text               c_w.l(_printf_wctomb.o)
-    0x08000864   0x08000864   0x0000007c   Code   RO         1435    .text               c_w.l(_printf_longlong_dec.o)
-    0x080008e0   0x080008e0   0x00000070   Code   RO         1441    .text               c_w.l(_printf_oct_int_ll.o)
-    0x08000950   0x08000950   0x00000094   Code   RO         1461    .text               c_w.l(_printf_hex_int_ll_ptr.o)
-    0x080009e4   0x080009e4   0x00000188   Code   RO         1481    .text               c_w.l(__printf_flags_ss_wp.o)
-    0x08000b6c   0x08000b6c   0x0000009e   Code   RO         1507    .text               c_w.l(_strtoul.o)
+    0x080007a8   0x080007a8   0x000000bc   Code   RO         1441    .text               c_w.l(_printf_wctomb.o)
+    0x08000864   0x08000864   0x0000007c   Code   RO         1444    .text               c_w.l(_printf_longlong_dec.o)
+    0x080008e0   0x080008e0   0x00000070   Code   RO         1450    .text               c_w.l(_printf_oct_int_ll.o)
+    0x08000950   0x08000950   0x00000094   Code   RO         1470    .text               c_w.l(_printf_hex_int_ll_ptr.o)
+    0x080009e4   0x080009e4   0x00000188   Code   RO         1490    .text               c_w.l(__printf_flags_ss_wp.o)
+    0x08000b6c   0x08000b6c   0x0000009e   Code   RO         1516    .text               c_w.l(_strtoul.o)
     0x08000c0a   0x08000c0a   0x00000002   PAD
-    0x08000c0c   0x08000c0c   0x00000044   Code   RO         1509    .text               c_w.l(strtok_int.o)
-    0x08000c50   0x08000c50   0x00000008   Code   RO         1539    .text               c_w.l(rt_locale_intlibspace.o)
-    0x08000c58   0x08000c58   0x0000008a   Code   RO         1541    .text               c_w.l(lludiv10.o)
-    0x08000ce2   0x08000ce2   0x000000b2   Code   RO         1543    .text               c_w.l(_printf_intcommon.o)
-    0x08000d94   0x08000d94   0x0000041c   Code   RO         1545    .text               c_w.l(_printf_fp_dec.o)
-    0x080011b0   0x080011b0   0x000002fc   Code   RO         1549    .text               c_w.l(_printf_fp_hex.o)
-    0x080014ac   0x080014ac   0x0000002c   Code   RO         1554    .text               c_w.l(_printf_char.o)
-    0x080014d8   0x080014d8   0x0000002c   Code   RO         1556    .text               c_w.l(_printf_wchar.o)
-    0x08001504   0x08001504   0x0000001c   Code   RO         1559    .text               c_w.l(_chval.o)
-    0x08001520   0x08001520   0x00000048   Code   RO         1561    .text               c_w.l(_c16rtomb.o)
-    0x08001568   0x08001568   0x00000020   Code   RO         1566    .text               c_w.l(strcspn.o)
-    0x08001588   0x08001588   0x0000001c   Code   RO         1568    .text               c_w.l(strspn.o)
-    0x080015a4   0x080015a4   0x0000004a   Code   RO         1570    .text               c_w.l(sys_stackheap_outer.o)
+    0x08000c0c   0x08000c0c   0x00000044   Code   RO         1518    .text               c_w.l(strtok_int.o)
+    0x08000c50   0x08000c50   0x00000008   Code   RO         1548    .text               c_w.l(rt_locale_intlibspace.o)
+    0x08000c58   0x08000c58   0x0000008a   Code   RO         1550    .text               c_w.l(lludiv10.o)
+    0x08000ce2   0x08000ce2   0x000000b2   Code   RO         1552    .text               c_w.l(_printf_intcommon.o)
+    0x08000d94   0x08000d94   0x0000041c   Code   RO         1554    .text               c_w.l(_printf_fp_dec.o)
+    0x080011b0   0x080011b0   0x000002fc   Code   RO         1558    .text               c_w.l(_printf_fp_hex.o)
+    0x080014ac   0x080014ac   0x0000002c   Code   RO         1563    .text               c_w.l(_printf_char.o)
+    0x080014d8   0x080014d8   0x0000002c   Code   RO         1565    .text               c_w.l(_printf_wchar.o)
+    0x08001504   0x08001504   0x0000001c   Code   RO         1568    .text               c_w.l(_chval.o)
+    0x08001520   0x08001520   0x00000048   Code   RO         1570    .text               c_w.l(_c16rtomb.o)
+    0x08001568   0x08001568   0x00000020   Code   RO         1575    .text               c_w.l(strcspn.o)
+    0x08001588   0x08001588   0x0000001c   Code   RO         1577    .text               c_w.l(strspn.o)
+    0x080015a4   0x080015a4   0x0000004a   Code   RO         1579    .text               c_w.l(sys_stackheap_outer.o)
     0x080015ee   0x080015ee   0x00000002   PAD
-    0x080015f0   0x080015f0   0x00000080   Code   RO         1572    .text               c_w.l(_printf_fp_infnan.o)
-    0x08001670   0x08001670   0x000000e4   Code   RO         1574    .text               c_w.l(bigflt0.o)
-    0x08001754   0x08001754   0x00000012   Code   RO         1604    .text               c_w.l(exit.o)
+    0x080015f0   0x080015f0   0x00000080   Code   RO         1581    .text               c_w.l(_printf_fp_infnan.o)
+    0x08001670   0x08001670   0x000000e4   Code   RO         1583    .text               c_w.l(bigflt0.o)
+    0x08001754   0x08001754   0x00000012   Code   RO         1613    .text               c_w.l(exit.o)
     0x08001766   0x08001766   0x00000002   PAD
-    0x08001768   0x08001768   0x00000004   Code   RO          279    .text.BusFault_Handler  stm32f4xx_it.o
-    0x0800176c   0x0800176c   0x00000002   Code   RO          285    .text.DebugMon_Handler  stm32f4xx_it.o
+    0x08001768   0x08001768   0x00000004   Code   RO          288    .text.BusFault_Handler  stm32f4xx_it.o
+    0x0800176c   0x0800176c   0x00000002   Code   RO          294    .text.DebugMon_Handler  stm32f4xx_it.o
     0x0800176e   0x0800176e   0x00000002   PAD
     0x08001770   0x08001770   0x00000066   Code   RO           52    .text.Error_Handler  main.o
     0x080017d6   0x080017d6   0x00000002   PAD
-    0x080017d8   0x080017d8   0x000003b6   Code   RO          599    .text.HAL_GPIO_Init  stm32f4xx_hal_gpio.o
+    0x080017d8   0x080017d8   0x000003b6   Code   RO          608    .text.HAL_GPIO_Init  stm32f4xx_hal_gpio.o
     0x08001b8e   0x08001b8e   0x00000002   PAD
-    0x08001b90   0x08001b90   0x0000002e   Code   RO          603    .text.HAL_GPIO_ReadPin  stm32f4xx_hal_gpio.o
+    0x08001b90   0x08001b90   0x0000002e   Code   RO          612    .text.HAL_GPIO_ReadPin  stm32f4xx_hal_gpio.o
     0x08001bbe   0x08001bbe   0x00000002   PAD
-    0x08001bc0   0x08001bc0   0x0000002e   Code   RO          605    .text.HAL_GPIO_WritePin  stm32f4xx_hal_gpio.o
+    0x08001bc0   0x08001bc0   0x0000002e   Code   RO          614    .text.HAL_GPIO_WritePin  stm32f4xx_hal_gpio.o
     0x08001bee   0x08001bee   0x00000002   PAD
-    0x08001bf0   0x08001bf0   0x0000000c   Code   RO          310    .text.HAL_GetTick   stm32f4xx_hal.o
-    0x08001bfc   0x08001bfc   0x00000060   Code   RO          626    .text.HAL_I2C_DeInit  stm32f4xx_hal_i2c.o
-    0x08001c5c   0x08001c5c   0x000002a4   Code   RO          622    .text.HAL_I2C_Init  stm32f4xx_hal_i2c.o
-    0x08001f00   0x08001f00   0x0000028a   Code   RO          688    .text.HAL_I2C_IsDeviceReady  stm32f4xx_hal_i2c.o
+    0x08001bf0   0x08001bf0   0x0000000c   Code   RO          319    .text.HAL_GetTick   stm32f4xx_hal.o
+    0x08001bfc   0x08001bfc   0x00000060   Code   RO          635    .text.HAL_I2C_DeInit  stm32f4xx_hal_i2c.o
+    0x08001c5c   0x08001c5c   0x000002a4   Code   RO          631    .text.HAL_I2C_Init  stm32f4xx_hal_i2c.o
+    0x08001f00   0x08001f00   0x0000028a   Code   RO          697    .text.HAL_I2C_IsDeviceReady  stm32f4xx_hal_i2c.o
     0x0800218a   0x0800218a   0x00000002   PAD
-    0x0800218c   0x0800218c   0x00000444   Code   RO          676    .text.HAL_I2C_Mem_Read  stm32f4xx_hal_i2c.o
-    0x080025d0   0x080025d0   0x00000210   Code   RO          672    .text.HAL_I2C_Mem_Write  stm32f4xx_hal_i2c.o
-    0x080027e0   0x080027e0   0x00000008   Code   RO          628    .text.HAL_I2C_MspDeInit  stm32f4xx_hal_i2c.o
-    0x080027e8   0x080027e8   0x00000092   Code   RO          208    .text.HAL_I2C_MspInit  port_stm32.o
+    0x0800218c   0x0800218c   0x00000444   Code   RO          685    .text.HAL_I2C_Mem_Read  stm32f4xx_hal_i2c.o
+    0x080025d0   0x080025d0   0x00000210   Code   RO          681    .text.HAL_I2C_Mem_Write  stm32f4xx_hal_i2c.o
+    0x080027e0   0x080027e0   0x00000008   Code   RO          637    .text.HAL_I2C_MspDeInit  stm32f4xx_hal_i2c.o
+    0x080027e8   0x080027e8   0x00000092   Code   RO          217    .text.HAL_I2C_MspInit  port_stm32.o
     0x0800287a   0x0800287a   0x00000002   PAD
-    0x0800287c   0x0800287c   0x0000001a   Code   RO          308    .text.HAL_IncTick   stm32f4xx_hal.o
+    0x0800287c   0x0800287c   0x0000001a   Code   RO          317    .text.HAL_IncTick   stm32f4xx_hal.o
     0x08002896   0x08002896   0x00000002   PAD
-    0x08002898   0x08002898   0x00000036   Code   RO          298    .text.HAL_Init      stm32f4xx_hal.o
+    0x08002898   0x08002898   0x00000036   Code   RO          307    .text.HAL_Init      stm32f4xx_hal.o
     0x080028ce   0x080028ce   0x00000002   PAD
-    0x080028d0   0x080028d0   0x00000070   Code   RO          300    .text.HAL_InitTick  stm32f4xx_hal.o
-    0x08002940   0x08002940   0x0000004a   Code   RO          265    .text.HAL_MspInit   stm32f4xx_hal_msp.o
+    0x080028d0   0x080028d0   0x00000070   Code   RO          309    .text.HAL_InitTick  stm32f4xx_hal.o
+    0x08002940   0x08002940   0x0000004a   Code   RO          274    .text.HAL_MspInit   stm32f4xx_hal_msp.o
     0x0800298a   0x0800298a   0x00000002   PAD
-    0x0800298c   0x0800298c   0x00000014   Code   RO          374    .text.HAL_NVIC_EnableIRQ  stm32f4xx_hal_cortex.o
-    0x080029a0   0x080029a0   0x00000032   Code   RO          366    .text.HAL_NVIC_SetPriority  stm32f4xx_hal_cortex.o
+    0x0800298c   0x0800298c   0x00000014   Code   RO          383    .text.HAL_NVIC_EnableIRQ  stm32f4xx_hal_cortex.o
+    0x080029a0   0x080029a0   0x00000032   Code   RO          375    .text.HAL_NVIC_SetPriority  stm32f4xx_hal_cortex.o
     0x080029d2   0x080029d2   0x00000002   PAD
-    0x080029d4   0x080029d4   0x00000010   Code   RO          362    .text.HAL_NVIC_SetPriorityGrouping  stm32f4xx_hal_cortex.o
-    0x080029e4   0x080029e4   0x00000262   Code   RO          858    .text.HAL_RCC_ClockConfig  stm32f4xx_hal_rcc.o
+    0x080029d4   0x080029d4   0x00000010   Code   RO          371    .text.HAL_NVIC_SetPriorityGrouping  stm32f4xx_hal_cortex.o
+    0x080029e4   0x080029e4   0x00000262   Code   RO          867    .text.HAL_RCC_ClockConfig  stm32f4xx_hal_rcc.o
     0x08002c46   0x08002c46   0x00000002   PAD
-    0x08002c48   0x08002c48   0x0000000c   Code   RO          868    .text.HAL_RCC_GetHCLKFreq  stm32f4xx_hal_rcc.o
-    0x08002c54   0x08002c54   0x00000022   Code   RO          870    .text.HAL_RCC_GetPCLK1Freq  stm32f4xx_hal_rcc.o
+    0x08002c48   0x08002c48   0x0000000c   Code   RO          877    .text.HAL_RCC_GetHCLKFreq  stm32f4xx_hal_rcc.o
+    0x08002c54   0x08002c54   0x00000022   Code   RO          879    .text.HAL_RCC_GetPCLK1Freq  stm32f4xx_hal_rcc.o
     0x08002c76   0x08002c76   0x00000002   PAD
-    0x08002c78   0x08002c78   0x00000022   Code   RO          872    .text.HAL_RCC_GetPCLK2Freq  stm32f4xx_hal_rcc.o
+    0x08002c78   0x08002c78   0x00000022   Code   RO          881    .text.HAL_RCC_GetPCLK2Freq  stm32f4xx_hal_rcc.o
     0x08002c9a   0x08002c9a   0x00000002   PAD
-    0x08002c9c   0x08002c9c   0x000000e6   Code   RO          860    .text.HAL_RCC_GetSysClockFreq  stm32f4xx_hal_rcc.o
+    0x08002c9c   0x08002c9c   0x000000e6   Code   RO          869    .text.HAL_RCC_GetSysClockFreq  stm32f4xx_hal_rcc.o
     0x08002d82   0x08002d82   0x00000002   PAD
-    0x08002d84   0x08002d84   0x000006be   Code   RO          856    .text.HAL_RCC_OscConfig  stm32f4xx_hal_rcc.o
+    0x08002d84   0x08002d84   0x000006be   Code   RO          865    .text.HAL_RCC_OscConfig  stm32f4xx_hal_rcc.o
     0x08003442   0x08003442   0x00000002   PAD
-    0x08003444   0x08003444   0x00000010   Code   RO          386    .text.HAL_SYSTICK_Config  stm32f4xx_hal_cortex.o
-    0x08003454   0x08003454   0x0000009e   Code   RO         1244    .text.HAL_UART_Init  stm32f4xx_hal_uart.o
+    0x08003444   0x08003444   0x00000010   Code   RO          395    .text.HAL_SYSTICK_Config  stm32f4xx_hal_cortex.o
+    0x08003454   0x08003454   0x0000009e   Code   RO         1253    .text.HAL_UART_Init  stm32f4xx_hal_uart.o
     0x080034f2   0x080034f2   0x00000002   PAD
-    0x080034f4   0x080034f4   0x00000228   Code   RO          210    .text.HAL_UART_MspInit  port_stm32.o
-    0x0800371c   0x0800371c   0x00000130   Code   RO         1260    .text.HAL_UART_Transmit  stm32f4xx_hal_uart.o
-    0x0800384c   0x0800384c   0x00000004   Code   RO          275    .text.HardFault_Handler  stm32f4xx_it.o
-    0x08003850   0x08003850   0x00000064   Code   RO          784    .text.I2C_IsAcknowledgeFailed  stm32f4xx_hal_i2c.o
-    0x080038b4   0x080038b4   0x000001e2   Code   RO          678    .text.I2C_RequestMemoryRead  stm32f4xx_hal_i2c.o
+    0x080034f4   0x080034f4   0x00000228   Code   RO          219    .text.HAL_UART_MspInit  port_stm32.o
+    0x0800371c   0x0800371c   0x00000130   Code   RO         1269    .text.HAL_UART_Transmit  stm32f4xx_hal_uart.o
+    0x0800384c   0x0800384c   0x00000004   Code   RO          284    .text.HardFault_Handler  stm32f4xx_it.o
+    0x08003850   0x08003850   0x00000064   Code   RO          793    .text.I2C_IsAcknowledgeFailed  stm32f4xx_hal_i2c.o
+    0x080038b4   0x080038b4   0x000001e2   Code   RO          687    .text.I2C_RequestMemoryRead  stm32f4xx_hal_i2c.o
     0x08003a96   0x08003a96   0x00000002   PAD
-    0x08003a98   0x08003a98   0x0000013a   Code   RO          674    .text.I2C_RequestMemoryWrite  stm32f4xx_hal_i2c.o
+    0x08003a98   0x08003a98   0x0000013a   Code   RO          683    .text.I2C_RequestMemoryWrite  stm32f4xx_hal_i2c.o
     0x08003bd2   0x08003bd2   0x00000002   PAD
-    0x08003bd4   0x08003bd4   0x000000ac   Code   RO          638    .text.I2C_WaitOnBTFFlagUntilTimeout  stm32f4xx_hal_i2c.o
-    0x08003c80   0x08003c80   0x00000108   Code   RO          632    .text.I2C_WaitOnFlagUntilTimeout  stm32f4xx_hal_i2c.o
-    0x08003d88   0x08003d88   0x00000154   Code   RO          782    .text.I2C_WaitOnMasterAddressFlagUntilTimeout  stm32f4xx_hal_i2c.o
-    0x08003edc   0x08003edc   0x000000dc   Code   RO          644    .text.I2C_WaitOnRXNEFlagUntilTimeout  stm32f4xx_hal_i2c.o
-    0x08003fb8   0x08003fb8   0x000000a8   Code   RO          636    .text.I2C_WaitOnTXEFlagUntilTimeout  stm32f4xx_hal_i2c.o
-    0x08004060   0x08004060   0x00000004   Code   RO          277    .text.MemManage_Handler  stm32f4xx_it.o
-    0x08004064   0x08004064   0x00000004   Code   RO          273    .text.NMI_Handler   stm32f4xx_it.o
-    0x08004068   0x08004068   0x0000006c   Code   RO          372    .text.NVIC_EncodePriority  stm32f4xx_hal_cortex.o
-    0x080040d4   0x080040d4   0x00000002   Code   RO          287    .text.PendSV_Handler  stm32f4xx_it.o
+    0x08003bd4   0x08003bd4   0x000000ac   Code   RO          647    .text.I2C_WaitOnBTFFlagUntilTimeout  stm32f4xx_hal_i2c.o
+    0x08003c80   0x08003c80   0x00000108   Code   RO          641    .text.I2C_WaitOnFlagUntilTimeout  stm32f4xx_hal_i2c.o
+    0x08003d88   0x08003d88   0x00000154   Code   RO          791    .text.I2C_WaitOnMasterAddressFlagUntilTimeout  stm32f4xx_hal_i2c.o
+    0x08003edc   0x08003edc   0x000000dc   Code   RO          653    .text.I2C_WaitOnRXNEFlagUntilTimeout  stm32f4xx_hal_i2c.o
+    0x08003fb8   0x08003fb8   0x000000a8   Code   RO          645    .text.I2C_WaitOnTXEFlagUntilTimeout  stm32f4xx_hal_i2c.o
+    0x08004060   0x08004060   0x00000004   Code   RO          286    .text.MemManage_Handler  stm32f4xx_it.o
+    0x08004064   0x08004064   0x00000004   Code   RO          282    .text.NMI_Handler   stm32f4xx_it.o
+    0x08004068   0x08004068   0x0000006c   Code   RO          381    .text.NVIC_EncodePriority  stm32f4xx_hal_cortex.o
+    0x080040d4   0x080040d4   0x00000002   Code   RO          296    .text.PendSV_Handler  stm32f4xx_it.o
     0x080040d6   0x080040d6   0x00000002   PAD
-    0x080040d8   0x080040d8   0x00000002   Code   RO          283    .text.SVC_Handler   stm32f4xx_it.o
+    0x080040d8   0x080040d8   0x00000002   Code   RO          292    .text.SVC_Handler   stm32f4xx_it.o
     0x080040da   0x080040da   0x00000002   PAD
-    0x080040dc   0x080040dc   0x00000052   Code   RO          388    .text.SysTick_Config  stm32f4xx_hal_cortex.o
+    0x080040dc   0x080040dc   0x00000052   Code   RO          397    .text.SysTick_Config  stm32f4xx_hal_cortex.o
     0x0800412e   0x0800412e   0x00000002   PAD
-    0x08004130   0x08004130   0x00000008   Code   RO          289    .text.SysTick_Handler  stm32f4xx_it.o
+    0x08004130   0x08004130   0x00000008   Code   RO          298    .text.SysTick_Handler  stm32f4xx_it.o
     0x08004138   0x08004138   0x000000be   Code   RO           50    .text.SystemClock_Config  main.o
     0x080041f6   0x080041f6   0x00000002   PAD
     0x080041f8   0x080041f8   0x00000012   Code   RO           11    .text.SystemInit    system_stm32f4xx.o
     0x0800420a   0x0800420a   0x00000002   PAD
-    0x0800420c   0x0800420c   0x00000094   Code   RO         1292    .text.UART_EndRxTransfer  stm32f4xx_hal_uart.o
-    0x080042a0   0x080042a0   0x0000013a   Code   RO         1248    .text.UART_SetConfig  stm32f4xx_hal_uart.o
+    0x0800420c   0x0800420c   0x00000094   Code   RO         1301    .text.UART_EndRxTransfer  stm32f4xx_hal_uart.o
+    0x080042a0   0x080042a0   0x0000013a   Code   RO         1257    .text.UART_SetConfig  stm32f4xx_hal_uart.o
     0x080043da   0x080043da   0x00000002   PAD
-    0x080043dc   0x080043dc   0x000000da   Code   RO         1262    .text.UART_WaitOnFlagUntilTimeout  stm32f4xx_hal_uart.o
+    0x080043dc   0x080043dc   0x000000da   Code   RO         1271    .text.UART_WaitOnFlagUntilTimeout  stm32f4xx_hal_uart.o
     0x080044b6   0x080044b6   0x00000002   PAD
-    0x080044b8   0x080044b8   0x0000000a   Code   RO          198    .text.USART1_IRQHandler  port_stm32.o
+    0x080044b8   0x080044b8   0x0000000a   Code   RO          207    .text.USART1_IRQHandler  port_stm32.o
     0x080044c2   0x080044c2   0x00000002   PAD
-    0x080044c4   0x080044c4   0x0000000a   Code   RO          202    .text.USART2_IRQHandler  port_stm32.o
+    0x080044c4   0x080044c4   0x0000000a   Code   RO          211    .text.USART2_IRQHandler  port_stm32.o
     0x080044ce   0x080044ce   0x00000002   PAD
-    0x080044d0   0x080044d0   0x0000000a   Code   RO          206    .text.USART3_IRQHandler  port_stm32.o
+    0x080044d0   0x080044d0   0x0000000a   Code   RO          215    .text.USART3_IRQHandler  port_stm32.o
     0x080044da   0x080044da   0x00000002   PAD
-    0x080044dc   0x080044dc   0x0000000a   Code   RO          204    .text.USART6_IRQHandler  port_stm32.o
+    0x080044dc   0x080044dc   0x0000000a   Code   RO          213    .text.USART6_IRQHandler  port_stm32.o
     0x080044e6   0x080044e6   0x00000002   PAD
-    0x080044e8   0x080044e8   0x00000004   Code   RO          281    .text.UsageFault_Handler  stm32f4xx_it.o
-    0x080044ec   0x080044ec   0x00000030   Code   RO          376    .text.__NVIC_EnableIRQ  stm32f4xx_hal_cortex.o
-    0x0800451c   0x0800451c   0x00000010   Code   RO          368    .text.__NVIC_GetPriorityGrouping  stm32f4xx_hal_cortex.o
-    0x0800452c   0x0800452c   0x00000042   Code   RO          370    .text.__NVIC_SetPriority  stm32f4xx_hal_cortex.o
+    0x080044e8   0x080044e8   0x00000004   Code   RO          290    .text.UsageFault_Handler  stm32f4xx_it.o
+    0x080044ec   0x080044ec   0x00000030   Code   RO          385    .text.__NVIC_EnableIRQ  stm32f4xx_hal_cortex.o
+    0x0800451c   0x0800451c   0x00000010   Code   RO          377    .text.__NVIC_GetPriorityGrouping  stm32f4xx_hal_cortex.o
+    0x0800452c   0x0800452c   0x00000042   Code   RO          379    .text.__NVIC_SetPriority  stm32f4xx_hal_cortex.o
     0x0800456e   0x0800456e   0x00000002   PAD
-    0x08004570   0x08004570   0x0000003c   Code   RO          364    .text.__NVIC_SetPriorityGrouping  stm32f4xx_hal_cortex.o
+    0x08004570   0x08004570   0x0000003c   Code   RO          373    .text.__NVIC_SetPriorityGrouping  stm32f4xx_hal_cortex.o
     0x080045ac   0x080045ac   0x00000008   Code   RO           35    .text._sys_exit     retarget.o
     0x080045b4   0x080045b4   0x000000cc   Code   RO           84    .text.arm_once      ground_drive.o
-    0x08004680   0x08004680   0x00000026   Code   RO          104    .text.clear_input   ground_drive.o
-    0x080046a6   0x080046a6   0x00000002   PAD
-    0x080046a8   0x080046a8   0x00000028   Code   RO          106    .text.difference    ground_drive.o
-    0x080046d0   0x080046d0   0x0000006c   Code   RO           80    .text.fault         ground_drive.o
-    0x0800473c   0x0800473c   0x000000e6   Code   RO          214    .text.gpio_open     port_stm32.o
-    0x08004822   0x08004822   0x00000002   PAD
-    0x08004824   0x08004824   0x00000326   Code   RO           68    .text.ground_drive_command  ground_drive.o
-    0x08004b4a   0x08004b4a   0x00000002   PAD
-    0x08004b4c   0x08004b4c   0x000000e2   Code   RO           92    .text.ground_drive_init  ground_drive.o
-    0x08004c2e   0x08004c2e   0x00000002   PAD
-    0x08004c30   0x08004c30   0x00000512   Code   RO           96    .text.ground_drive_poll  ground_drive.o
-    0x08005142   0x08005142   0x00000002   PAD
-    0x08005144   0x08005144   0x00000068   Code   RO           74    .text.help          ground_drive.o
-    0x080051ac   0x080051ac   0x00000102   Code   RO          248    .text.i2c_bus_recover  port_stm32.o
-    0x080052ae   0x080052ae   0x00000002   PAD
-    0x080052b0   0x080052b0   0x0000003a   Code   RO          218    .text.i2c_open      port_stm32.o
-    0x080052ea   0x080052ea   0x00000002   PAD
-    0x080052ec   0x080052ec   0x00000014   Code   RO          226    .text.i2c_reset     port_stm32.o
-    0x08005300   0x08005300   0x00000078   Code   RO           94    .text.inhibit_keys  ground_drive.o
-    0x08005378   0x08005378   0x00000066   Code   RO          189    .text.log_printf    debug_sys.o
-    0x080053de   0x080053de   0x00000002   PAD
-    0x080053e0   0x080053e0   0x00000024   Code   RO           48    .text.main          main.o
-    0x08005404   0x08005404   0x0000000c   Code   RO          173    .text.motor_drv_error_count  motor_drv.o
-    0x08005410   0x08005410   0x000000ea   Code   RO          161    .text.motor_drv_init  motor_drv.o
-    0x080054fa   0x080054fa   0x00000002   PAD
-    0x080054fc   0x080054fc   0x0000004a   Code   RO          169    .text.motor_drv_read_battery_mv  motor_drv.o
-    0x08005546   0x08005546   0x00000002   PAD
-    0x08005548   0x08005548   0x00000064   Code   RO          175    .text.motor_drv_read_counts  motor_drv.o
-    0x080055ac   0x080055ac   0x0000005c   Code   RO          163    .text.motor_drv_set_pwm  motor_drv.o
-    0x08005608   0x08005608   0x0000005c   Code   RO          165    .text.motor_drv_set_speed  motor_drv.o
-    0x08005664   0x08005664   0x00000180   Code   RO           90    .text.move          ground_drive.o
-    0x080057e4   0x080057e4   0x0000006e   Code   RO           88    .text.number        ground_drive.o
-    0x08005852   0x08005852   0x00000002   PAD
-    0x08005854   0x08005854   0x00000298   Code   RO          100    .text.poll_buttons  ground_drive.o
-    0x08005aec   0x08005aec   0x0000002a   Code   RO          230    .text.port_i2c_probe  port_stm32.o
-    0x08005b16   0x08005b16   0x00000002   PAD
-    0x08005b18   0x08005b18   0x0000005c   Code   RO          228    .text.port_i2c_read  port_stm32.o
-    0x08005b74   0x08005b74   0x0000005c   Code   RO          224    .text.port_i2c_write  port_stm32.o
-    0x08005bd0   0x08005bd0   0x00000002   Code   RO          222    .text.port_idle     port_stm32.o
-    0x08005bd2   0x08005bd2   0x00000002   PAD
-    0x08005bd4   0x08005bd4   0x00000040   Code   RO          212    .text.port_init     port_stm32.o
-    0x08005c14   0x08005c14   0x00000096   Code   RO          240    .text.port_key_down  port_stm32.o
-    0x08005caa   0x08005caa   0x00000002   PAD
-    0x08005cac   0x08005cac   0x00000032   Code   RO          242    .text.port_led      port_stm32.o
-    0x08005cde   0x08005cde   0x00000002   PAD
-    0x08005ce0   0x08005ce0   0x00000008   Code   RO          220    .text.port_millis   port_stm32.o
-    0x08005ce8   0x08005ce8   0x0000002c   Code   RO          236    .text.port_uart_flush_rx  port_stm32.o
-    0x08005d14   0x08005d14   0x00000058   Code   RO          234    .text.port_uart_read_byte  port_stm32.o
-    0x08005d6c   0x08005d6c   0x00000040   Code   RO          238    .text.port_uart_rx_fault  port_stm32.o
-    0x08005dac   0x08005dac   0x00000048   Code   RO          232    .text.port_uart_write  port_stm32.o
-    0x08005df4   0x08005df4   0x0000005e   Code   RO          246    .text.rb_put        port_stm32.o
-    0x08005e52   0x08005e52   0x00000002   PAD
-    0x08005e54   0x08005e54   0x00000030   Code   RO           70    .text.reject        ground_drive.o
-    0x08005e84   0x08005e84   0x000000da   Code   RO           98    .text.safety        ground_drive.o
-    0x08005f5e   0x08005f5e   0x00000002   PAD
-    0x08005f60   0x08005f60   0x000001b8   Code   RO           86    .text.sample_counts  ground_drive.o
-    0x08006118   0x08006118   0x00000144   Code   RO          102    .text.send_level    ground_drive.o
-    0x0800625c   0x0800625c   0x000000ea   Code   RO           82    .text.setup_board   ground_drive.o
-    0x08006346   0x08006346   0x00000002   PAD
-    0x08006348   0x08006348   0x00000276   Code   RO           76    .text.status        ground_drive.o
-    0x080065be   0x080065be   0x00000002   PAD
-    0x080065c0   0x080065c0   0x00000066   Code   RO           72    .text.stop          ground_drive.o
-    0x08006626   0x08006626   0x00000002   PAD
-    0x08006628   0x08006628   0x00000028   Code   RO          187    .text.sys_wait_ms   debug_sys.o
-    0x08006650   0x08006650   0x00000088   Code   RO          200    .text.uart_irq      port_stm32.o
-    0x080066d8   0x080066d8   0x00000048   Code   RO          216    .text.uart_open     port_stm32.o
-    0x08006720   0x08006720   0x000000e2   Code   RO          108    .text.valid_config  ground_drive.o
-    0x08006802   0x08006802   0x00000002   PAD
-    0x08006804   0x08006804   0x0000003c   Code   RO          167    .text.wr            motor_drv.o
-    0x08006840   0x08006840   0x0000003e   Code   RO           78    .text.zero_outputs  ground_drive.o
-    0x0800687e   0x0800687e   0x0000003e   Code   RO         1577    CL$$btod_d2e        c_w.l(btod.o)
-    0x080068bc   0x080068bc   0x00000046   Code   RO         1579    CL$$btod_d2e_denorm_low  c_w.l(btod.o)
-    0x08006902   0x08006902   0x00000060   Code   RO         1578    CL$$btod_d2e_norm_op1  c_w.l(btod.o)
-    0x08006962   0x08006962   0x00000002   PAD
-    0x08006964   0x08006964   0x00000338   Code   RO         1587    CL$$btod_div_common  c_w.l(btod.o)
-    0x08006c9c   0x08006c9c   0x000000dc   Code   RO         1584    CL$$btod_e2e        c_w.l(btod.o)
-    0x08006d78   0x08006d78   0x0000002a   Code   RO         1581    CL$$btod_ediv       c_w.l(btod.o)
-    0x08006da2   0x08006da2   0x0000002a   Code   RO         1580    CL$$btod_emul       c_w.l(btod.o)
-    0x08006dcc   0x08006dcc   0x00000244   Code   RO         1586    CL$$btod_mult_common  c_w.l(btod.o)
-    0x08007010   0x08007010   0x00000030   Code   RO         1664    i.__ARM_fpclassify  m_wm.l(fpclassify.o)
-    0x08007040   0x08007040   0x0000000e   Code   RO         1474    i._is_digit         c_w.l(__printf_wp.o)
-    0x0800704e   0x0800704e   0x00000002   PAD
-    0x08007050   0x08007050   0x0000002c   Code   RO         1564    locale$$code        c_w.l(lc_ctype_c.o)
-    0x0800707c   0x0800707c   0x0000002c   Code   RO         1602    locale$$code        c_w.l(lc_numeric_c.o)
-    0x080070a8   0x080070a8   0x0000001a   Code   RO         1678    x$fpl$fpinit        fz_wm.l(fpinit.o)
-    0x080070c2   0x080070c2   0x00000004   Code   RO         1511    x$fpl$printf1       fz_wm.l(printf1.o)
-    0x080070c6   0x080070c6   0x00000004   Code   RO         1513    x$fpl$printf2       fz_wm.l(printf2.o)
-    0x080070ca   0x080070ca   0x00000000   Code   RO         1663    x$fpl$usenofp       fz_wm.l(usenofp.o)
-    0x080070ca   0x080070ca   0x00000002   PAD
-    0x080070cc   0x080070cc   0x00000008   Data   RO         1433    .constdata          c_w.l(_printf_wctomb.o)
-    0x080070d4   0x080070d4   0x00000028   Data   RO         1462    .constdata          c_w.l(_printf_hex_int_ll_ptr.o)
-    0x080070fc   0x080070fc   0x00000011   Data   RO         1482    .constdata          c_w.l(__printf_flags_ss_wp.o)
-    0x0800710d   0x0800710d   0x00000026   Data   RO         1550    .constdata          c_w.l(_printf_fp_hex.o)
-    0x08007133   0x08007133   0x00000001   PAD
-    0x08007134   0x08007134   0x00000094   Data   RO         1575    .constdata          c_w.l(bigflt0.o)
-    0x080071c8   0x080071c8   0x00000010   Data   RO           16    .rodata.AHBPrescTable  system_stm32f4xx.o
-    0x080071d8   0x080071d8   0x00000008   Data   RO           17    .rodata.APBPrescTable  system_stm32f4xx.o
-    0x080071e0   0x080071e0   0x00000010   Data   RO          254    .rodata.UART_OF     port_stm32.o
-    0x080071f0   0x080071f0   0x00000004   Data   RO          139    .rodata.channel     ground_drive.o
-    0x080071f4   0x080071f4   0x00000018   Data   RO          118    .rodata.direction_name  ground_drive.o
-    0x0800720c   0x0800720c   0x00000004   Data   RO          140    .rodata.forward_sign  ground_drive.o
-    0x08007210   0x08007210   0x0000000c   Data   RO          152    .rodata.motion_dir  ground_drive.o
-    0x0800721c   0x0800721c   0x00000003   Data   RO          146    .rodata.motion_keys  ground_drive.o
-    0x0800721f   0x0800721f   0x00000001   PAD
-    0x08007220   0x08007220   0x0000000c   Data   RO          151    .rodata.motion_label  ground_drive.o
-    0x0800722c   0x0800722c   0x00000018   Data   RO          153    .rodata.pattern     ground_drive.o
-    0x08007244   0x08007244   0x00000010   Data   RO          138    .rodata.status.wheels  ground_drive.o
-    0x08007254   0x08007254   0x00000891   Data   RO          113    .rodata.str1.1      ground_drive.o
-    0x08007ae5   0x08007ae5   0x00000062   Data   RO          178    .rodata.str1.1      motor_drv.o
-    0x08007b47   0x08007b47   0x00000001   PAD
-    0x08007b48   0x08007b48   0x00000010   Data   RO          141    .rodata.trim        ground_drive.o
-    0x08007b58   0x08007b58   0x00000020   Data   RO         1741    Region$$Table       anon$$obj.o
-    0x08007b78   0x08007b78   0x00000110   Data   RO         1563    locale$$data        c_w.l(lc_ctype_c.o)
-    0x08007c88   0x08007c88   0x0000001c   Data   RO         1601    locale$$data        c_w.l(lc_numeric_c.o)
+    0x08004680   0x08004680   0x000000b8   Code   RO          110    .text.begin_move    ground_drive.o
+    0x08004738   0x08004738   0x00000026   Code   RO          104    .text.clear_input   ground_drive.o
+    0x0800475e   0x0800475e   0x00000002   PAD
+    0x08004760   0x08004760   0x00000028   Code   RO          106    .text.difference    ground_drive.o
+    0x08004788   0x08004788   0x00000076   Code   RO           80    .text.fault         ground_drive.o
+    0x080047fe   0x080047fe   0x00000002   PAD
+    0x08004800   0x08004800   0x000000e6   Code   RO          223    .text.gpio_open     port_stm32.o
+    0x080048e6   0x080048e6   0x00000002   PAD
+    0x080048e8   0x080048e8   0x00000326   Code   RO           68    .text.ground_drive_command  ground_drive.o
+    0x08004c0e   0x08004c0e   0x00000002   PAD
+    0x08004c10   0x08004c10   0x000000e2   Code   RO           92    .text.ground_drive_init  ground_drive.o
+    0x08004cf2   0x08004cf2   0x00000002   PAD
+    0x08004cf4   0x08004cf4   0x00000512   Code   RO           96    .text.ground_drive_poll  ground_drive.o
+    0x08005206   0x08005206   0x00000002   PAD
+    0x08005208   0x08005208   0x0000007c   Code   RO           74    .text.help          ground_drive.o
+    0x08005284   0x08005284   0x00000102   Code   RO          257    .text.i2c_bus_recover  port_stm32.o
+    0x08005386   0x08005386   0x00000002   PAD
+    0x08005388   0x08005388   0x0000003a   Code   RO          227    .text.i2c_open      port_stm32.o
+    0x080053c2   0x080053c2   0x00000002   PAD
+    0x080053c4   0x080053c4   0x00000014   Code   RO          235    .text.i2c_reset     port_stm32.o
+    0x080053d8   0x080053d8   0x00000078   Code   RO           94    .text.inhibit_keys  ground_drive.o
+    0x08005450   0x08005450   0x00000066   Code   RO          198    .text.log_printf    debug_sys.o
+    0x080054b6   0x080054b6   0x00000002   PAD
+    0x080054b8   0x080054b8   0x00000024   Code   RO           48    .text.main          main.o
+    0x080054dc   0x080054dc   0x0000000c   Code   RO          182    .text.motor_drv_error_count  motor_drv.o
+    0x080054e8   0x080054e8   0x000000ea   Code   RO          170    .text.motor_drv_init  motor_drv.o
+    0x080055d2   0x080055d2   0x00000002   PAD
+    0x080055d4   0x080055d4   0x0000004a   Code   RO          178    .text.motor_drv_read_battery_mv  motor_drv.o
+    0x0800561e   0x0800561e   0x00000002   PAD
+    0x08005620   0x08005620   0x00000064   Code   RO          184    .text.motor_drv_read_counts  motor_drv.o
+    0x08005684   0x08005684   0x0000005c   Code   RO          172    .text.motor_drv_set_pwm  motor_drv.o
+    0x080056e0   0x080056e0   0x0000005c   Code   RO          174    .text.motor_drv_set_speed  motor_drv.o
+    0x0800573c   0x0800573c   0x000000e2   Code   RO           90    .text.move          ground_drive.o
+    0x0800581e   0x0800581e   0x00000002   PAD
+    0x08005820   0x08005820   0x000000d0   Code   RO          112    .text.next_sequence_stage  ground_drive.o
+    0x080058f0   0x080058f0   0x0000006e   Code   RO           88    .text.number        ground_drive.o
+    0x0800595e   0x0800595e   0x00000002   PAD
+    0x08005960   0x08005960   0x000002c2   Code   RO          100    .text.poll_buttons  ground_drive.o
+    0x08005c22   0x08005c22   0x00000002   PAD
+    0x08005c24   0x08005c24   0x0000002a   Code   RO          239    .text.port_i2c_probe  port_stm32.o
+    0x08005c4e   0x08005c4e   0x00000002   PAD
+    0x08005c50   0x08005c50   0x0000005c   Code   RO          237    .text.port_i2c_read  port_stm32.o
+    0x08005cac   0x08005cac   0x0000005c   Code   RO          233    .text.port_i2c_write  port_stm32.o
+    0x08005d08   0x08005d08   0x00000002   Code   RO          231    .text.port_idle     port_stm32.o
+    0x08005d0a   0x08005d0a   0x00000002   PAD
+    0x08005d0c   0x08005d0c   0x00000040   Code   RO          221    .text.port_init     port_stm32.o
+    0x08005d4c   0x08005d4c   0x00000096   Code   RO          249    .text.port_key_down  port_stm32.o
+    0x08005de2   0x08005de2   0x00000002   PAD
+    0x08005de4   0x08005de4   0x00000032   Code   RO          251    .text.port_led      port_stm32.o
+    0x08005e16   0x08005e16   0x00000002   PAD
+    0x08005e18   0x08005e18   0x00000008   Code   RO          229    .text.port_millis   port_stm32.o
+    0x08005e20   0x08005e20   0x0000002c   Code   RO          245    .text.port_uart_flush_rx  port_stm32.o
+    0x08005e4c   0x08005e4c   0x00000058   Code   RO          243    .text.port_uart_read_byte  port_stm32.o
+    0x08005ea4   0x08005ea4   0x00000040   Code   RO          247    .text.port_uart_rx_fault  port_stm32.o
+    0x08005ee4   0x08005ee4   0x00000048   Code   RO          241    .text.port_uart_write  port_stm32.o
+    0x08005f2c   0x08005f2c   0x0000005e   Code   RO          255    .text.rb_put        port_stm32.o
+    0x08005f8a   0x08005f8a   0x00000002   PAD
+    0x08005f8c   0x08005f8c   0x00000030   Code   RO           70    .text.reject        ground_drive.o
+    0x08005fbc   0x08005fbc   0x000000f2   Code   RO           98    .text.safety        ground_drive.o
+    0x080060ae   0x080060ae   0x00000002   PAD
+    0x080060b0   0x080060b0   0x000001b8   Code   RO           86    .text.sample_counts  ground_drive.o
+    0x08006268   0x08006268   0x00000144   Code   RO          102    .text.send_level    ground_drive.o
+    0x080063ac   0x080063ac   0x000000f4   Code   RO           82    .text.setup_board   ground_drive.o
+    0x080064a0   0x080064a0   0x00000054   Code   RO          114    .text.start_button_sequence  ground_drive.o
+    0x080064f4   0x080064f4   0x00000282   Code   RO           76    .text.status        ground_drive.o
+    0x08006776   0x08006776   0x00000002   PAD
+    0x08006778   0x08006778   0x00000070   Code   RO           72    .text.stop          ground_drive.o
+    0x080067e8   0x080067e8   0x00000028   Code   RO          196    .text.sys_wait_ms   debug_sys.o
+    0x08006810   0x08006810   0x00000088   Code   RO          209    .text.uart_irq      port_stm32.o
+    0x08006898   0x08006898   0x00000048   Code   RO          225    .text.uart_open     port_stm32.o
+    0x080068e0   0x080068e0   0x000000e2   Code   RO          108    .text.valid_config  ground_drive.o
+    0x080069c2   0x080069c2   0x00000002   PAD
+    0x080069c4   0x080069c4   0x0000003c   Code   RO          176    .text.wr            motor_drv.o
+    0x08006a00   0x08006a00   0x0000003e   Code   RO           78    .text.zero_outputs  ground_drive.o
+    0x08006a3e   0x08006a3e   0x0000003e   Code   RO         1586    CL$$btod_d2e        c_w.l(btod.o)
+    0x08006a7c   0x08006a7c   0x00000046   Code   RO         1588    CL$$btod_d2e_denorm_low  c_w.l(btod.o)
+    0x08006ac2   0x08006ac2   0x00000060   Code   RO         1587    CL$$btod_d2e_norm_op1  c_w.l(btod.o)
+    0x08006b22   0x08006b22   0x00000002   PAD
+    0x08006b24   0x08006b24   0x00000338   Code   RO         1596    CL$$btod_div_common  c_w.l(btod.o)
+    0x08006e5c   0x08006e5c   0x000000dc   Code   RO         1593    CL$$btod_e2e        c_w.l(btod.o)
+    0x08006f38   0x08006f38   0x0000002a   Code   RO         1590    CL$$btod_ediv       c_w.l(btod.o)
+    0x08006f62   0x08006f62   0x0000002a   Code   RO         1589    CL$$btod_emul       c_w.l(btod.o)
+    0x08006f8c   0x08006f8c   0x00000244   Code   RO         1595    CL$$btod_mult_common  c_w.l(btod.o)
+    0x080071d0   0x080071d0   0x00000030   Code   RO         1673    i.__ARM_fpclassify  m_wm.l(fpclassify.o)
+    0x08007200   0x08007200   0x0000000e   Code   RO         1483    i._is_digit         c_w.l(__printf_wp.o)
+    0x0800720e   0x0800720e   0x00000002   PAD
+    0x08007210   0x08007210   0x0000002c   Code   RO         1573    locale$$code        c_w.l(lc_ctype_c.o)
+    0x0800723c   0x0800723c   0x0000002c   Code   RO         1611    locale$$code        c_w.l(lc_numeric_c.o)
+    0x08007268   0x08007268   0x0000001a   Code   RO         1687    x$fpl$fpinit        fz_wm.l(fpinit.o)
+    0x08007282   0x08007282   0x00000004   Code   RO         1520    x$fpl$printf1       fz_wm.l(printf1.o)
+    0x08007286   0x08007286   0x00000004   Code   RO         1522    x$fpl$printf2       fz_wm.l(printf2.o)
+    0x0800728a   0x0800728a   0x00000000   Code   RO         1672    x$fpl$usenofp       fz_wm.l(usenofp.o)
+    0x0800728a   0x0800728a   0x00000002   PAD
+    0x0800728c   0x0800728c   0x00000008   Data   RO         1442    .constdata          c_w.l(_printf_wctomb.o)
+    0x08007294   0x08007294   0x00000028   Data   RO         1471    .constdata          c_w.l(_printf_hex_int_ll_ptr.o)
+    0x080072bc   0x080072bc   0x00000011   Data   RO         1491    .constdata          c_w.l(__printf_flags_ss_wp.o)
+    0x080072cd   0x080072cd   0x00000026   Data   RO         1559    .constdata          c_w.l(_printf_fp_hex.o)
+    0x080072f3   0x080072f3   0x00000001   PAD
+    0x080072f4   0x080072f4   0x00000094   Data   RO         1584    .constdata          c_w.l(bigflt0.o)
+    0x08007388   0x08007388   0x00000010   Data   RO           16    .rodata.AHBPrescTable  system_stm32f4xx.o
+    0x08007398   0x08007398   0x00000008   Data   RO           17    .rodata.APBPrescTable  system_stm32f4xx.o
+    0x080073a0   0x080073a0   0x00000010   Data   RO          263    .rodata.UART_OF     port_stm32.o
+    0x080073b0   0x080073b0   0x00000040   Data   RO          158    .rodata.button_sequence  ground_drive.o
+    0x080073f0   0x080073f0   0x00000004   Data   RO          146    .rodata.channel     ground_drive.o
+    0x080073f4   0x080073f4   0x00000018   Data   RO          124    .rodata.direction_name  ground_drive.o
+    0x0800740c   0x0800740c   0x00000004   Data   RO          147    .rodata.forward_sign  ground_drive.o
+    0x08007410   0x08007410   0x0000000c   Data   RO          161    .rodata.motion_dir  ground_drive.o
+    0x0800741c   0x0800741c   0x00000003   Data   RO          153    .rodata.motion_keys  ground_drive.o
+    0x0800741f   0x0800741f   0x00000001   PAD
+    0x08007420   0x08007420   0x0000000c   Data   RO          160    .rodata.motion_label  ground_drive.o
+    0x0800742c   0x0800742c   0x00000018   Data   RO          162    .rodata.pattern     ground_drive.o
+    0x08007444   0x08007444   0x00000010   Data   RO          145    .rodata.status.wheels  ground_drive.o
+    0x08007454   0x08007454   0x000009b9   Data   RO          119    .rodata.str1.1      ground_drive.o
+    0x08007e0d   0x08007e0d   0x00000062   Data   RO          187    .rodata.str1.1      motor_drv.o
+    0x08007e6f   0x08007e6f   0x00000001   PAD
+    0x08007e70   0x08007e70   0x00000010   Data   RO          148    .rodata.trim        ground_drive.o
+    0x08007e80   0x08007e80   0x00000020   Data   RO         1750    Region$$Table       anon$$obj.o
+    0x08007ea0   0x08007ea0   0x00000110   Data   RO         1572    locale$$data        c_w.l(lc_ctype_c.o)
+    0x08007fb0   0x08007fb0   0x0000001c   Data   RO         1610    locale$$data        c_w.l(lc_numeric_c.o)
 
 
-    Execution Region RW_IRAM1 (Exec base: 0x20000000, Load base: 0x08007ca8, Size: 0x00003328, Max: 0x00020000, ABSOLUTE)
+    Execution Region RW_IRAM1 (Exec base: 0x20000000, Load base: 0x08007fd0, Size: 0x00003330, Max: 0x00020000, ABSOLUTE)
 
     Exec Addr    Load Addr    Size         Type   Attr      Idx    E Section Name        Object
 
-    0x20000000   0x08007ca8   0x00000004   Data   RW           54    .ARM.use_no_argv    main.o
-    0x20000004   0x08007cac   0x00000004   Data   RW         1390    .data               c_w.l(strtok.o)
-    0x20000008   0x08007cb0   0x00000004   Data   RW           15    .data.SystemCoreClock  system_stm32f4xx.o
-    0x2000000c   0x08007cb4   0x00000001   Data   RW          353    .data.uwTickFreq    stm32f4xx_hal.o
-    0x2000000d   0x08007cb5   0x00000003   PAD
-    0x20000010   0x08007cb8   0x00000004   Data   RW          352    .data.uwTickPrio    stm32f4xx_hal.o
-    0x20000014   0x08007cbc   0x00000004   PAD
-    0x20000018        -       0x00000060   Zero   RW         1403    .bss                c_w.l(libspace.o)
-    0x20000078        -       0x00000010   Zero   RW          115    .bss.baseline       ground_drive.o
-    0x20000088        -       0x00000010   Zero   RW          116    .bss.counts         ground_drive.o
-    0x20000098        -       0x00000010   Zero   RW          125    .bss.delta          ground_drive.o
-    0x200000a8        -       0x00000001   Zero   RW          124    .bss.discard_line   ground_drive.o
-    0x200000a9   0x08007cbc   0x00000003   PAD
-    0x200000ac        -       0x00000004   Zero   RW          131    .bss.duration       ground_drive.o
-    0x200000b0        -       0x00000001   Zero   RW          112    .bss.enabled        ground_drive.o
-    0x200000b1   0x08007cbc   0x00000003   PAD
-    0x200000b4        -       0x00000004   Zero   RW          142    .bss.enabled_at     ground_drive.o
-    0x200000b8        -       0x00000004   Zero   RW          121    .bss.goal           ground_drive.o
-    0x200000bc        -       0x00000001   Zero   RW          119    .bss.have_counts    ground_drive.o
-    0x200000bd   0x08007cbc   0x00000003   PAD
-    0x200000c0        -       0x00000054   Zero   RW          253    .bss.hi2c1          port_stm32.o
-    0x20000114        -       0x00000048   Zero   RW          252    .bss.huart1         port_stm32.o
-    0x2000015c        -       0x00000048   Zero   RW          255    .bss.huart2         port_stm32.o
-    0x200001a4        -       0x00000048   Zero   RW          256    .bss.huart3         port_stm32.o
-    0x200001ec        -       0x00000048   Zero   RW          257    .bss.huart6         port_stm32.o
-    0x20000234        -       0x0000000c   Zero   RW          149    .bss.key_changed_at  ground_drive.o
-    0x20000240        -       0x00000003   Zero   RW          148    .bss.key_raw        ground_drive.o
-    0x20000243        -       0x00000003   Zero   RW          147    .bss.key_stable     ground_drive.o
-    0x20000246        -       0x00000001   Zero   RW          136    .bss.keys_armed     ground_drive.o
-    0x20000247   0x08007cbc   0x00000001   PAD
-    0x20000248        -       0x00000010   Zero   RW          144    .bss.last_pulse     ground_drive.o
-    0x20000258        -       0x00000004   Zero   RW          126    .bss.last_retry     ground_drive.o
-    0x2000025c        -       0x00000004   Zero   RW          128    .bss.last_sample    ground_drive.o
-    0x20000260        -       0x00000004   Zero   RW          130    .bss.last_step      ground_drive.o
-    0x20000264        -       0x00000004   Zero   RW          127    .bss.last_watch     ground_drive.o
-    0x20000268        -       0x00000004   Zero   RW          133    .bss.last_write     ground_drive.o
-    0x2000026c        -       0x00000004   Zero   RW          120    .bss.level          ground_drive.o
-    0x20000270        -       0x00000060   Zero   RW          129    .bss.line_buf       ground_drive.o
-    0x200002d0        -       0x00000004   Zero   RW          123    .bss.line_len       ground_drive.o
-    0x200002d4        -       0x00000001   Zero   RW          111    .bss.locked         ground_drive.o
-    0x200002d5   0x08007cbc   0x00000003   PAD
-    0x200002d8        -       0x00000004   Zero   RW          122    .bss.motion         ground_drive.o
-    0x200002dc        -       0x00000004   Zero   RW          135    .bss.out            ground_drive.o
-    0x200002e0        -       0x00000010   Zero   RW          143    .bss.previous       ground_drive.o
-    0x200002f0        -       0x00000001   Zero   RW          114    .bss.ready          ground_drive.o
-    0x200002f1   0x08007cbc   0x00000003   PAD
-    0x200002f4        -       0x00000004   Zero   RW          150    .bss.release_since  ground_drive.o
-    0x200002f8        -       0x00000001   Zero   RW          145    .bss.release_tracking  ground_drive.o
-    0x200002f9        -       0x00000001   Zero   RW          110    .bss.running        ground_drive.o
-    0x200002fa   0x08007cbc   0x00000002   PAD
-    0x200002fc        -       0x00000004   Zero   RW          179    .bss.s_err          motor_drv.o
-    0x20000300        -       0x00000001   Zero   RW          251    .bss.s_log_rx_fault  port_stm32.o
-    0x20000301        -       0x00000001   Zero   RW          177    .bss.s_ok           motor_drv.o
-    0x20000302        -       0x00000810   Zero   RW          250    .bss.s_rb           port_stm32.o
-    0x20000b12   0x08007cbc   0x00000002   PAD
-    0x20000b14        -       0x00000004   Zero   RW          137    .bss.sample_at      ground_drive.o
-    0x20000b18        -       0x00000004   Zero   RW          134    .bss.sample_dt      ground_drive.o
-    0x20000b1c        -       0x00000004   Zero   RW          132    .bss.started        ground_drive.o
-    0x20000b20        -       0x00000004   Zero   RW          354    .bss.uwTick         stm32f4xx_hal.o
-    0x20000b24        -       0x00000001   Zero   RW          117    .bss.watching       ground_drive.o
-    0x20000b25   0x08007cbc   0x00000003   PAD
-    0x20000b28        -       0x00000800   Zero   RW            2    HEAP                startup_stm32f407xx.o
-    0x20001328        -       0x00002000   Zero   RW            1    STACK               startup_stm32f407xx.o
+    0x20000000   0x08007fd0   0x00000004   Data   RW           54    .ARM.use_no_argv    main.o
+    0x20000004   0x08007fd4   0x00000004   Data   RW         1399    .data               c_w.l(strtok.o)
+    0x20000008   0x08007fd8   0x00000004   Data   RW           15    .data.SystemCoreClock  system_stm32f4xx.o
+    0x2000000c   0x08007fdc   0x00000001   Data   RW          362    .data.uwTickFreq    stm32f4xx_hal.o
+    0x2000000d   0x08007fdd   0x00000003   PAD
+    0x20000010   0x08007fe0   0x00000004   Data   RW          361    .data.uwTickPrio    stm32f4xx_hal.o
+    0x20000014   0x08007fe4   0x00000004   PAD
+    0x20000018        -       0x00000060   Zero   RW         1412    .bss                c_w.l(libspace.o)
+    0x20000078        -       0x00000010   Zero   RW          121    .bss.baseline       ground_drive.o
+    0x20000088        -       0x00000010   Zero   RW          122    .bss.counts         ground_drive.o
+    0x20000098        -       0x00000010   Zero   RW          131    .bss.delta          ground_drive.o
+    0x200000a8        -       0x00000001   Zero   RW          130    .bss.discard_line   ground_drive.o
+    0x200000a9   0x08007fe4   0x00000003   PAD
+    0x200000ac        -       0x00000004   Zero   RW          137    .bss.duration       ground_drive.o
+    0x200000b0        -       0x00000001   Zero   RW          118    .bss.enabled        ground_drive.o
+    0x200000b1   0x08007fe4   0x00000003   PAD
+    0x200000b4        -       0x00000004   Zero   RW          149    .bss.enabled_at     ground_drive.o
+    0x200000b8        -       0x00000004   Zero   RW          127    .bss.goal           ground_drive.o
+    0x200000bc        -       0x00000001   Zero   RW          125    .bss.have_counts    ground_drive.o
+    0x200000bd   0x08007fe4   0x00000003   PAD
+    0x200000c0        -       0x00000054   Zero   RW          262    .bss.hi2c1          port_stm32.o
+    0x20000114        -       0x00000048   Zero   RW          261    .bss.huart1         port_stm32.o
+    0x2000015c        -       0x00000048   Zero   RW          264    .bss.huart2         port_stm32.o
+    0x200001a4        -       0x00000048   Zero   RW          265    .bss.huart3         port_stm32.o
+    0x200001ec        -       0x00000048   Zero   RW          266    .bss.huart6         port_stm32.o
+    0x20000234        -       0x0000000c   Zero   RW          156    .bss.key_changed_at  ground_drive.o
+    0x20000240        -       0x00000003   Zero   RW          155    .bss.key_raw        ground_drive.o
+    0x20000243        -       0x00000003   Zero   RW          154    .bss.key_stable     ground_drive.o
+    0x20000246        -       0x00000001   Zero   RW          143    .bss.keys_armed     ground_drive.o
+    0x20000247   0x08007fe4   0x00000001   PAD
+    0x20000248        -       0x00000010   Zero   RW          151    .bss.last_pulse     ground_drive.o
+    0x20000258        -       0x00000004   Zero   RW          132    .bss.last_retry     ground_drive.o
+    0x2000025c        -       0x00000004   Zero   RW          134    .bss.last_sample    ground_drive.o
+    0x20000260        -       0x00000004   Zero   RW          136    .bss.last_step      ground_drive.o
+    0x20000264        -       0x00000004   Zero   RW          133    .bss.last_watch     ground_drive.o
+    0x20000268        -       0x00000004   Zero   RW          139    .bss.last_write     ground_drive.o
+    0x2000026c        -       0x00000004   Zero   RW          126    .bss.level          ground_drive.o
+    0x20000270        -       0x00000060   Zero   RW          135    .bss.line_buf       ground_drive.o
+    0x200002d0        -       0x00000004   Zero   RW          129    .bss.line_len       ground_drive.o
+    0x200002d4        -       0x00000001   Zero   RW          117    .bss.locked         ground_drive.o
+    0x200002d5   0x08007fe4   0x00000003   PAD
+    0x200002d8        -       0x00000004   Zero   RW          128    .bss.motion         ground_drive.o
+    0x200002dc        -       0x00000004   Zero   RW          142    .bss.out            ground_drive.o
+    0x200002e0        -       0x00000010   Zero   RW          150    .bss.previous       ground_drive.o
+    0x200002f0        -       0x00000001   Zero   RW          120    .bss.ready          ground_drive.o
+    0x200002f1   0x08007fe4   0x00000003   PAD
+    0x200002f4        -       0x00000004   Zero   RW          159    .bss.release_since  ground_drive.o
+    0x200002f8        -       0x00000001   Zero   RW          152    .bss.release_tracking  ground_drive.o
+    0x200002f9        -       0x00000001   Zero   RW          116    .bss.running        ground_drive.o
+    0x200002fa   0x08007fe4   0x00000002   PAD
+    0x200002fc        -       0x00000004   Zero   RW          188    .bss.s_err          motor_drv.o
+    0x20000300        -       0x00000001   Zero   RW          260    .bss.s_log_rx_fault  port_stm32.o
+    0x20000301        -       0x00000001   Zero   RW          186    .bss.s_ok           motor_drv.o
+    0x20000302        -       0x00000810   Zero   RW          259    .bss.s_rb           port_stm32.o
+    0x20000b12   0x08007fe4   0x00000002   PAD
+    0x20000b14        -       0x00000004   Zero   RW          144    .bss.sample_at      ground_drive.o
+    0x20000b18        -       0x00000004   Zero   RW          140    .bss.sample_dt      ground_drive.o
+    0x20000b1c        -       0x00000001   Zero   RW          141    .bss.sequence_active  ground_drive.o
+    0x20000b1d   0x08007fe4   0x00000003   PAD
+    0x20000b20        -       0x00000004   Zero   RW          157    .bss.sequence_stage  ground_drive.o
+    0x20000b24        -       0x00000004   Zero   RW          138    .bss.started        ground_drive.o
+    0x20000b28        -       0x00000004   Zero   RW          363    .bss.uwTick         stm32f4xx_hal.o
+    0x20000b2c        -       0x00000001   Zero   RW          123    .bss.watching       ground_drive.o
+    0x20000b2d   0x08007fe4   0x00000003   PAD
+    0x20000b30        -       0x00000800   Zero   RW            2    HEAP                startup_stm32f407xx.o
+    0x20001330        -       0x00002000   Zero   RW            1    STACK               startup_stm32f407xx.o
 
 
 ==============================================================================
@@ -4372,7 +4433,7 @@ Image component sizes
       Code (inc. data)   RO Data    RW Data    ZI Data      Debug   Object Name
 
        142          0          0          0          0       1432   debug_sys.o
-      6386          0       2308          0        267       8892   ground_drive.o
+      6832          0       2668          0        272       9568   ground_drive.o
        328          0          0          4          0       3182   main.o
        664          0         98          0          5       2555   motor_drv.o
       2374          4         16          0       2437      13165   port_stm32.o
@@ -4389,9 +4450,9 @@ Image component sizes
         18          0         24          4          0       2541   system_stm32f4xx.o
 
     ----------------------------------------------------------------------
-     20822         30       2872         16      12980     124481   Object Totals
+     21270         30       3232         16      12988     125157   Object Totals
          0          0         32          0          0          0   (incl. Generated)
-       104          0          2          3         27          0   (incl. Padding)
+       106          0          2          3         30          0   (incl. Padding)
 
     ----------------------------------------------------------------------
 
@@ -4509,15 +4570,15 @@ Image component sizes
 
       Code (inc. data)   RO Data    RW Data    ZI Data      Debug   
 
-     28484        304       3424         20      13076     126613   Grand Totals
-     28484        304       3424         20      13076     126613   ELF Image Totals
-     28484        304       3424         20          0          0   ROM Totals
+     28932        304       3784         20      13084     127289   Grand Totals
+     28932        304       3784         20      13084     127289   ELF Image Totals
+     28932        304       3784         20          0          0   ROM Totals
 
 ==============================================================================
 
-    Total RO  Size (Code + RO Data)                31908 (  31.16kB)
-    Total RW  Size (RW Data + ZI Data)             13096 (  12.79kB)
-    Total ROM Size (Code + RO Data + RW Data)      31928 (  31.18kB)
+    Total RO  Size (Code + RO Data)                32716 (  31.95kB)
+    Total RW  Size (RW Data + ZI Data)             13104 (  12.80kB)
+    Total ROM Size (Code + RO Data + RW Data)      32736 (  31.97kB)
 
 ==============================================================================
 

@@ -332,10 +332,10 @@ int main(void)
 
     fresh();release_buttons();press_button(0);
     assert(ground_drive_running());expect(-1,-1,-1,-1);
-    advance(GROUND_BUTTON_TIME_MS);assert(!ground_drive_running() && !ground_drive_enabled());
+    advance(GROUND_BUTTON_FWD_TIME_MS);assert(!ground_drive_running() && !ground_drive_enabled());
     before=nonzero_writes;advance(1200);assert(nonzero_writes==before);expect(0,0,0,0);
     release_buttons();press_button(1);assert(ground_drive_running());expect(1,1,1,1);
-    advance(GROUND_BUTTON_TIME_MS);expect(0,0,0,0);
+    advance(GROUND_BUTTON_TURN_TIME_MS);expect(0,0,0,0);
     puts("PASS KEY0 forward, KEY1 backward, 400ms stop, no repeat while held, release-to-rearm");
 
     fresh();key0=true;ground_drive_init();advance(1000);
@@ -351,7 +351,7 @@ int main(void)
     key0=key1=true;advance(100);assert(!ground_drive_running() && nonzero_writes==0);
     key1=false;advance(100);assert(!ground_drive_running());
     release_buttons();press_button(0);assert(ground_drive_running());
-    key0=false;key1=true;advance(GROUND_BUTTON_TIME_MS+500U);
+    key0=false;key1=true;advance(GROUND_BUTTON_FWD_TIME_MS+500U);
     assert(!ground_drive_running());before=nonzero_writes;advance(500);assert(before==nonzero_writes);
     release_buttons();press_button(1);assert(ground_drive_running());cmd("stop");
     puts("PASS bounce rejection, simultaneous opposite keys ignored, busy-time press never queued");
@@ -364,7 +364,7 @@ int main(void)
     puts("PASS KEY2 immediate lock, releasing stop key alone never unlocks, reset with held key never starts");
 
     fresh();tick=0xFFFFFFF0U;release_buttons();press_button(0);
-    assert(ground_drive_running());advance(GROUND_BUTTON_TIME_MS);assert(!ground_drive_running());
+    assert(ground_drive_running());advance(GROUND_BUTTON_FWD_TIME_MS);assert(!ground_drive_running());
     release_buttons();advance(600);bool g=led[1];advance(500);assert(led[1]!=g && !led[0]);
     puts("PASS button debounce across tick wrap, ready slow blink, no PC commands needed for button motion");
     puts("ALL GROUND REGRESSIONS PASSED (mock hardware, no floor-distance claim)");

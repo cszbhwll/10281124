@@ -13,10 +13,16 @@ static const int8_t channel[4] = WHEEL_CH_INIT;
 static const int8_t forward_sign[4] = WHEEL_SIGN_INIT;
 static const unsigned trim[4] = WHEEL_TRIM_PCT_INIT;
 static const char *const direction_name[6] = {"fwd", "back", "left", "right", "ccw", "cw"};
+/* KEY0 repeats the original four-stage route four times. */
+#define BUTTON_SEQUENCE_LENGTH 16U
+static const unsigned button_sequence[BUTTON_SEQUENCE_LENGTH] = {
+    0U,4U,0U,4U, 0U,4U,0U,4U, 0U,4U,0U,4U, 0U,4U,0U,4U
+};
 /* Original chassis convention: X forward, Y left, CCW positive. FL FR RL RR. */
 static const int8_t pattern[6][4] = {{1,1,1,1}, {-1,-1,-1,-1}, {-1,1,1,-1},
     {1,-1,-1,1}, {-1,1,-1,1}, {1,-1,1,-1}};
-static bool ready, enabled, locked, running, watching, have_counts;
+static bool ready, enabled, locked, running, watching, have_counts, sequence_active;
+static unsigned sequence_stage;
 static unsigned motion, goal, level;
 static int8_t out[4];
 static int32_t counts[4], previous[4], baseline[4], delta[4];
@@ -31,6 +37,7 @@ static const unsigned motion_dir[3] = {0U,4U,5U};
 static const char *const motion_label[3] = {"forward","turn-left","turn-right"};
 static bool keys_armed,release_tracking,key_raw[3],key_stable[3];
 static uint32_t release_since,key_changed_at[3];
+static bool arm_once(void);
 
 /* Fresh release of BOTH motion buttons is required after boot, stop or fault. */
 static void inhibit_keys(void)
@@ -63,7 +70,7 @@ static void clear_input(void)
 
 static void fault(const char *reason)
 {
-    running = enabled = false; locked = true; level = 0;
+    running = enabled = sequence_active = false; locked = true; level = 0;
     inhibit_keys();
     memset(out,0,sizeof(out));
     (void)zero_outputs();
@@ -74,7 +81,7 @@ static void fault(const char *reason)
 
 static void stop(const char *reason)
 {
-    running = enabled = false; level = 0;
+    running = enabled = sequence_active = false; level = 0;
     inhibit_keys();
     memset(out,0,sizeof(out));
     clear_input();
@@ -127,7 +134,7 @@ static bool sample_counts(void)
 
 static void setup_board(void)
 {
-    running=enabled=ready=have_counts=false; level=0;
+    running=enabled=ready=have_counts=sequence_active=false; level=0;
     inhibit_keys();
     memset(out,0,sizeof(out));
     if (!valid_config()) { fault("invalid mapping, signs or wheel trim"); return; }
@@ -138,7 +145,7 @@ static void setup_board(void)
     if (port_key_down(PORT_KEY_AUX)) { fault("KEY2 pressed"); return; }
     locked=false;
     clear_input();
-    LOG("READY GroundButtons. KEY0=fwd KEY1=turn-left WK_UP=turn-right KEY2=stop.");
+    LOG("READY GroundButtons. KEY0=run 16-stage fwd-left sequence; KEY1=left; WK_UP=right; KEY2=stop.");
 }
 
 static void status(void)
@@ -146,8 +153,9 @@ static void status(void)
     LOG("GroundButtons ready=%d enabled=%d locked=%d running=%d goal=%u out_level=%u I2C_errors=%lu",
         ready,enabled,locked,running,goal,level,(unsigned long)motor_drv_error_count());
     LOG("output M1..M4: %d %d %d %d",out[0],out[1],out[2],out[3]);
-    if (!running) LOG("KEY0/KEY1/WK_UP speed=%d time=%lums release_ready=%d",
-        GROUND_BUTTON_SPEED,(unsigned long)GROUND_BUTTON_TIME_MS,keys_armed);
+    if (!running) LOG("KEY0 sequence fwd/left/fwd/left (%d/%lums, %d/%lums); KEY1/WK_UP manual turn; release_ready=%d",
+        GROUND_BUTTON_FWD_SPEED,(unsigned long)GROUND_BUTTON_FWD_TIME_MS,
+        GROUND_BUTTON_TURN_SPEED,(unsigned long)GROUND_BUTTON_TURN_TIME_MS,keys_armed);
     if (have_counts) LOG("ENC raw=%ld,%ld,%ld,%ld d=%ld,%ld,%ld,%ld dt=%lums age=%lums",
         (long)counts[0],(long)counts[1],(long)counts[2],(long)counts[3],
         (long)delta[0],(long)delta[1],(long)delta[2],(long)delta[3],
@@ -165,8 +173,10 @@ static void status(void)
 static void help(void)
 {
     LOG("GroundButtons: help | status | enc | enable | stop/s | reset | zero | watch 0/1");
-    LOG("KEY0=fwd KEY1=in-place left WK_UP=in-place right (%d/%lums), KEY2=stop+lock.",
-        GROUND_BUTTON_SPEED,(unsigned long)GROUND_BUTTON_TIME_MS);
+    LOG("KEY0=16-stage sequence (fwd,left repeated 8x); KEY1=left; WK_UP=right; KEY2=stop+lock.");
+    LOG("Sequence uses fwd %d/%lums and turn %d/%lums.",
+        GROUND_BUTTON_FWD_SPEED,(unsigned long)GROUND_BUTTON_FWD_TIME_MS,
+        GROUND_BUTTON_TURN_SPEED,(unsigned long)GROUND_BUTTON_TURN_TIME_MS);
     LOG("move fwd/back/left/right/ccw/cw [speed] [ms]");
     LOG("Serial: one enable permits ONE move. Buttons auto-enable one timed move.");
     LOG("speed=1..%d pulse/10ms, time=100..%lums; defaults=%d/%lums",
@@ -200,6 +210,16 @@ static bool send_level(void)
     return true;
 }
 
+static void begin_move(unsigned dir,unsigned speed,uint32_t ms)
+{
+    motion=dir; goal=speed; duration=ms;
+    started=last_step=port_millis();
+    for (int i=0;i<4;++i) last_pulse[i]=started;
+    level=1; running=true;
+    if (send_level()) LOG("RUN %s max_speed=%u time=%lums (ramped, includes ramps)",
+        direction_name[dir],speed,(unsigned long)ms);
+}
+
 static void move(unsigned dir,unsigned speed,uint32_t ms)
 {
     if (running) { LOG("BUSY: current timed move unchanged; stop before a new move"); return; }
@@ -210,12 +230,34 @@ static void move(unsigned dir,unsigned speed,uint32_t ms)
     if (port_key_down(PORT_KEY_AUX)) { fault("KEY2 pressed"); return; }
     if (!sample_counts()) return;
     if (zero_outputs()) { fault("zero-before-move write failed"); return; }
-    motion=dir; goal=speed; duration=ms;
-    started=last_step=port_millis();
-    for (int i=0;i<4;++i) last_pulse[i]=started;
-    level=1; running=true;
-    if (send_level()) LOG("RUN %s max_speed=%u time=%lums (ramped, includes ramps)",
-        direction_name[dir],speed,(unsigned long)ms);
+    begin_move(dir,speed,ms);
+}
+
+static void start_button_sequence(void)
+{
+    if (!arm_once()) return;
+    sequence_active=true;
+    sequence_stage=0;
+    LOG("SEQUENCE start: 16 stages, forward/left alternating. KEY2 stops and locks.");
+    begin_move(button_sequence[sequence_stage],GROUND_BUTTON_FWD_SPEED,GROUND_BUTTON_FWD_TIME_MS);
+}
+
+static void next_sequence_stage(void)
+{
+    if (!sequence_active) return;
+    if (zero_outputs()) { fault("sequence boundary stop write failed"); return; }
+    running=false; level=0; enabled=false;
+    ++sequence_stage;
+    if (sequence_stage>=BUTTON_SEQUENCE_LENGTH) {
+        sequence_active=false;
+        LOG("SEQUENCE complete: 16 stages finished.");
+        return;
+    }
+    unsigned dir=button_sequence[sequence_stage];
+    unsigned speed=(dir==0U)?GROUND_BUTTON_FWD_SPEED:GROUND_BUTTON_TURN_SPEED;
+    uint32_t ms=(dir==0U)?GROUND_BUTTON_FWD_TIME_MS:GROUND_BUTTON_TURN_TIME_MS;
+    LOG("SEQUENCE stage %u/16",sequence_stage+1U);
+    begin_move(dir,speed,ms);
 }
 
 static bool arm_once(void)
@@ -263,10 +305,12 @@ static void poll_buttons(void)
     }
     if (pressed>=0) {
         inhibit_keys();
-        if (arm_once()) {
-            LOG("KEY %s: one %s jog",pressed==0 ? "KEY0" : pressed==1 ? "KEY1" : "WK_UP",
-                motion_label[pressed]);
-            move(motion_dir[pressed],GROUND_BUTTON_SPEED,GROUND_BUTTON_TIME_MS);
+        LOG("KEY %s: %s",pressed==0 ? "KEY0" : pressed==1 ? "KEY1" : "WK_UP",
+            pressed==0 ? "start sequence" : motion_label[pressed]);
+        if (pressed==0) {
+            start_button_sequence();
+        } else if (arm_once()) {
+            move(motion_dir[pressed],GROUND_BUTTON_TURN_SPEED,GROUND_BUTTON_TURN_TIME_MS);
         }
     }
 }
@@ -326,7 +370,10 @@ static void safety(void)
     if (port_key_down(PORT_KEY_AUX) && !locked) fault("KEY2 software stop");
     if (port_uart_rx_fault()) fault("UART RX overflow or framing error");
     uint32_t now=port_millis();
-    if (running && (uint32_t)(now-started)>=duration) stop("time complete");
+    if (running && (uint32_t)(now-started)>=duration) {
+        if (sequence_active) next_sequence_stage();
+        else stop("time complete");
+    }
     if (enabled && !running && (uint32_t)(now-enabled_at)>=GROUND_ENABLE_WINDOW_MS) {
         enabled=false; LOG("DISABLED: enable window expired");
     }
