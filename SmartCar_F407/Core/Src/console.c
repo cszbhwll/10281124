@@ -256,7 +256,7 @@ static void run_arm_cycle(bool demo, bool dry, unsigned box, bool to_ground)
 
 static void run_arm_home(void)
 {
-    const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+    const arm_cycle_plan_t plan = arm_calibrated_home_plan();
     s_test_active = true;
     port_led(0, true);
     arm_cycle_result_t r = arm_cycle_home_key(&plan);
@@ -265,7 +265,7 @@ static void run_arm_home(void)
     sys_key_resync(PORT_KEY_START);
     sys_key_resync(PORT_KEY_ZONE);
     s_test_active = false;
-    if (r == ARM_CYCLE_OK) LOG("归位完成：已到取料上方");
+    if (r == ARM_CYCLE_OK) LOG("归位完成：已到示教归位点");
     else LOG("归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
 }
 #endif

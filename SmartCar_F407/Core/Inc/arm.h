@@ -54,6 +54,9 @@ typedef struct {
     bool use_place_retract_via;
     arm_cycle_pose_t place_retract_via;       /* 放料侧伸臂中间姿态 */
     bool demo_grip_feedback;                 /* 仅桌面演示：空载上沿 1 格和夹爪实测容差 */
+    bool use_box_lift;
+    arm_cycle_pose_t box_lift;  /* Loaded lift, independent of the empty approach and folded turn. */
+    bool calibrated_home;                    /* Select the measured box route before homing. */
     bool recovery_checks;                    /* 归位时复核已示教路线和各关节输出 */
     int min[ARM_CYCLE_SERVOS], max[ARM_CYCLE_SERVOS];
     int grip_open, grip_dry_close, grip_loaded_close;
@@ -69,6 +72,7 @@ typedef enum {
 
 /* 从取料上方启动，放下后撤到放料上方。dry 时不把空载开合判为夹到物料。 */
 arm_cycle_result_t arm_cycle_run(const arm_cycle_plan_t *plan, bool dry);
+arm_cycle_plan_t arm_calibrated_home_plan(void);
 arm_cycle_plan_t arm_cycle_configured_plan(bool demo);
 /* 地面与指定盒子间的示教路线，box 为现场盒号 1~3。 */
 bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_t *plan);

@@ -1,25 +1,22 @@
-19:05:07  COM5 not found, using COM8 (the board's USB-serial port)
-19:05:08  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  119040 bytes
-19:05:11  bootloader OK (boot line RTS=True, reset line DTR=False)
-19:05:11  chip id 0x413 (0x413 = STM32F405/407)
-19:05:11  erasing flash (about 10-30 s) ...
-19:05:29  erase done
-19:05:30  written 8192 / 119040 bytes
-19:05:31  written 16384 / 119040 bytes
-19:05:32  written 24576 / 119040 bytes
-19:05:33  written 32768 / 119040 bytes
-19:05:34  written 40960 / 119040 bytes
-19:05:36  written 49152 / 119040 bytes
-19:05:37  written 57344 / 119040 bytes
-19:05:38  written 65536 / 119040 bytes
-19:05:39  written 73728 / 119040 bytes
-19:05:40  written 81920 / 119040 bytes
-19:05:41  written 90112 / 119040 bytes
-19:05:42  written 98304 / 119040 bytes
-19:05:44  written 106496 / 119040 bytes
-19:05:45  written 114688 / 119040 bytes
-19:05:45  write done, 119040 bytes
-19:06:00  verify OK
-19:06:03  program started. First output from the board:
-
-19:06:03  DONE
+23:08:13  COM5 not found, using COM8 (the board's USB-serial port)
+23:08:16  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  119040 bytes
+23:08:17  bootloader OK (boot line RTS=True, reset line DTR=False)
+23:08:18  chip id 0x413 (0x413 = STM32F405/407)
+23:08:18  erasing flash (about 10-30 s) ...
+23:08:36  erase done
+23:08:37  written 8192 / 119040 bytes
+23:08:38  written 16384 / 119040 bytes
+23:08:39  written 24576 / 119040 bytes
+23:08:40  written 32768 / 119040 bytes
+23:08:41  written 40960 / 119040 bytes
+23:08:43  written 49152 / 119040 bytes
+23:08:44  written 57344 / 119040 bytes
+23:08:45  written 65536 / 119040 bytes
+23:08:46  written 73728 / 119040 bytes
+23:08:47  written 81920 / 119040 bytes
+23:08:49  written 90112 / 119040 bytes
+23:08:50  written 98304 / 119040 bytes
+23:08:51  written 106496 / 119040 bytes
+23:08:52  written 114688 / 119040 bytes
+23:08:53  write done, 119040 bytes
+23:09:05  ERROR during programming: 使用“0”个参数调用“ReadByte”时发生异常:“操作已超时。”

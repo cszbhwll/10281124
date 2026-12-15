@@ -109,22 +109,27 @@
 #define ARM_CYCLE_GRIP_VALIDATED   0
 /* 11-19初教：取料上方 {3810,1700,2266,684}，取料位 {3811,1256,2029,685}。 */
 #define ARM_CYCLE_PICK_ABOVE_RAW   { 3791, 1719, 2203, 838 } /* 2026-11-20 复教；待上力复现 */
+#define ARM_HOME_RAW { 1760, 3142, 1196, 372 }
+#define ARM_NEW_PICK_ABOVE_RAW   { 1757, 3758, 1531, 525 } /* 2026-12-15 */
 #define ARM_CYCLE_PICK_RAW         { 3791, 1299, 1942, 705 } /* 2026-11-20 复教，腕部读数705~706 */
+#define ARM_BOX_LIFT_JOINT_RAW    { 2496, 1117, 348 } /* Lift before retracting; keep the source yaw. */
 #define ARM_CYCLE_PLACE_ABOVE_RAW  { 1642, 2960, 2857, 904 } /* 2026-11-19 示教；到此处需复核横移路线 */
 #define ARM_CYCLE_PLACE_RAW        { 1642, 2771, 2858, 908 } /* 2026-11-19 空载示教，腕部读数908~909 */
-/* 2026-11-25 实机示教低位：回转、肩、肘、腕。地面共用一组，盒内取料与放料分别标定。 */
-#define ARM_CYCLE_GROUND_RAW      { 3789, 1194, 1849, 710 }
-#define ARM_CYCLE_BOX1_PICK_RAW   { 2612, 2717, 2859, 922 }
-#define ARM_CYCLE_BOX1_PLACE_RAW  { 2612, 2648, 2859, 870 }
-#define ARM_CYCLE_BOX2_PICK_RAW   { 2112, 2227, 2853, 710 }
-#define ARM_CYCLE_BOX2_PLACE_RAW  { 2111, 2415, 2715, 816 }
-#define ARM_CYCLE_BOX3_PICK_RAW   { 1585, 2649, 2856, 908 }
-#define ARM_CYCLE_BOX3_PLACE_RAW  { 1591, 2733, 2853, 884 }
+/* 2026-12-15: shared pickup/drop poses per box. One shared ground pickup/drop point. */
+#define ARM_CYCLE_GROUND_RAW      { 1757, 3751, 1513, 455 }
+#define ARM_CYCLE_BOX1_PICK_RAW   { 713, 2498, 694, 326 }
+#define ARM_CYCLE_BOX1_PLACE_RAW  { 713, 2498, 694, 326 }
+#define ARM_CYCLE_BOX2_PICK_RAW   { 238, 2905, 743, 522 }
+#define ARM_CYCLE_BOX2_PLACE_RAW  { 238, 2905, 743, 522 }
+#define ARM_CYCLE_BOX3_PICK_RAW   { 3839, 2473, 685, 330 }
+#define ARM_CYCLE_BOX3_PLACE_RAW  { 3839, 2473, 685, 330 }
 
 #define ARM_CYCLE_USE_RETRACTED_TRANSFER 1   /* 收臂后单独分段回转，到另一侧再伸臂 */
 #define ARM_CYCLE_TRANSFER_JOINT_RAW { 3191, 2859, 915 } /* 2026-11-19 放料侧收臂高位：肩/肘/腕 */
+#define ARM_NEW_TRANSFER_JOINT_RAW { 2216, 695, 350 } /* 2026-12-15 放料侧收臂高位：肩/肘/腕 */
 #define ARM_CYCLE_USE_PICK_RETRACT_VIA 1
 #define ARM_CYCLE_PICK_RETRACT_VIA_RAW { 3790, 2011, 2279, 838 } /* 2026-11-20 取料侧收臂中间姿态 */
+#define ARM_NEW_PICK_RETRACT_VIA_RAW { 1760, 3272, 1260, 474 } /* 2026-12-15 取料侧收臂中间姿态 */
 #define ARM_CYCLE_PICK_VIA_YAW_MAX 32      /* 收臂过渡仍须在取料一侧，约2.8°范围内 */
 #define ARM_CYCLE_YAW_SEGMENT_MAX   1024    /* 回转每段最多约90°；仅为分段上限，须先确认沿途净空 */
 #define ARM_CYCLE_MIN_RAW          { -1, -1, -1, -1, -1 }

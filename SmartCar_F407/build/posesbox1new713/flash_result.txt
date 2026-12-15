@@ -1,0 +1,27 @@
+17:37:14  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\build\posesbox1new713\SmartCar_F407.hex  ->  95232 bytes
+17:37:16  bootloader OK (boot line RTS=True, reset line DTR=False)
+17:37:16  chip id 0x413 (0x413 = STM32F405/407)
+17:37:16  erasing flash (about 10-30 s) ...
+17:37:34  erase done
+17:37:35  written 8192 / 95232 bytes
+17:37:36  written 16384 / 95232 bytes
+17:37:37  written 24576 / 95232 bytes
+17:37:38  written 32768 / 95232 bytes
+17:37:40  written 40960 / 95232 bytes
+17:37:41  written 49152 / 95232 bytes
+17:37:42  written 57344 / 95232 bytes
+17:37:43  written 65536 / 95232 bytes
+17:37:44  written 73728 / 95232 bytes
+17:37:46  written 81920 / 95232 bytes
+17:37:47  written 90112 / 95232 bytes
+17:37:47  write done, 95232 bytes
+17:38:00  verify OK
+17:38:03  [  0.000] ==== 智能搬运小车 启动 ====
+[  0.004] 固件：ServoBench 20261113，ST 1/2/3，夹爪 SC 4，俯仰 SC 5
+[  0.011] ==== 舵机测试模式：从已记录的路线或确认净空的姿态上电归位 ====
+[  0.200] [屏幕] ---+---+ | ---+--- | G0 P0 | HOME CHECK
+[  1.039] home: matched station 1
+[  1.188] home: waypoint 4 yaw=713
+[  2.242] home: waypoint 3 yaw=713
+[  2.301] home: waypoint 2 yaw=1760
+
