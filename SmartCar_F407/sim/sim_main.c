@@ -589,10 +589,10 @@ static unsigned run_arm_box_tests(bool to_ground)
     const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
     /* 预期值来自本轮分别记录的实机姿态。 */
     static const arm_cycle_pose_t box_pick[] = {
-        { {2612, 2717, 2859, 922} }, { {2112, 2227, 2853, 710} }, { {1585, 2649, 2856, 908} },
+        { {713, 2498, 694, 326} }, { {238, 2905, 743, 522} }, { {3839, 2473, 685, 330} },
     };
     static const arm_cycle_pose_t box_place[] = {
-        { {2612, 2648, 2859, 870} }, { {2111, 2415, 2715, 816} }, { {1591, 2733, 2853, 884} },
+        { {713, 2498, 694, 326} }, { {238, 2905, 743, 522} }, { {3839, 2473, 685, 330} },
     };
     arm_cycle_plan_t previous;
     unsigned failed = 0;
@@ -609,6 +609,7 @@ static unsigned run_arm_box_tests(bool to_ground)
         } else if (box > 1) {
             start.pick_above = previous.place_above;
         }
+        if (box == 1 && !to_ground) start.pick_above = arm_calibrated_home_plan().pick_above;
         sim_arm_fixture(&start, false);
         sim_arm_grip_contact_at(715);
         arm_cycle_result_t result = arm_cycle_demo_run(&plan);
@@ -618,7 +619,9 @@ static unsigned run_arm_box_tests(bool to_ground)
         bool pass = result == ARM_CYCLE_OK && cycle_pose_reached(&plan.place_above, plan.grip_open, true);
         for (unsigned i = 0; sim_arm_yaw_command(i, &target, &before); i++) {
             int delta = target - before.raw[0];
-            if (to_ground ? delta <= 8 : delta >= -8) continue;
+            if (plan.place.raw[0] > plan.pick.raw[0] ? delta <= 8 : delta >= -8) continue;
+            /* Ignore initial repositioning from the previous box to ground. */
+            if (first_yaw < 0 && abs(before.raw[0] - plan.pick.raw[0]) > 8) continue;
             if (first_yaw < 0) first_yaw = before.raw[0];
             last_yaw = target;
             pass &= sim_arm_grip_command_at_yaw(i) == plan.grip_dry_close;
@@ -627,8 +630,8 @@ static unsigned run_arm_box_tests(bool to_ground)
         }
         const arm_cycle_pose_t *box_expected = to_ground ? &box_pick[box - 1] : &box_place[box - 1];
         const arm_cycle_pose_t *box_actual = to_ground ? &plan.pick : &plan.place;
-        pass &= abs(first_yaw - (to_ground ? box_expected->raw[0] : 3789)) <= 8;
-        pass &= last_yaw == (to_ground ? 3789 : box_expected->raw[0]) && sim_arm_last_release_pose(&release);
+        pass &= abs(first_yaw - (to_ground ? box_expected->raw[0] : 1757)) <= 8;
+        pass &= last_yaw == (to_ground ? 1757 : box_expected->raw[0]) && sim_arm_last_release_pose(&release);
         for (int j = 0; j < ARM_CYCLE_AXES; j++) {
             pass &= box_actual->raw[j] == box_expected->raw[j];
             pass &= release.raw[j] == plan.place.raw[j];
@@ -638,6 +641,51 @@ static unsigned run_arm_box_tests(bool to_ground)
                release.raw[0], release.raw[1], release.raw[2], release.raw[3]);
         if (!pass) failed++;
         previous = plan;
+    }
+    return failed;
+}
+
+/* Replay consecutive commands without resetting the joints between them. */
+static bool verify_lift_trace(int yaw, bool direct_pick)
+{
+    bool closed = false, lifted = false;
+    int grip;
+    arm_cycle_pose_t goal;
+    for (unsigned i = 0; sim_arm_goal(i, &goal, &grip); ++i) {
+        const int *v = goal.raw;
+        if (direct_pick && !closed) {
+            if (v[0] != 1757 || v[1] < 3751 || v[1] > 3758 || v[2] < 1513 ||
+                v[2] > 1531 || v[3] < 455 || v[3] > 525) return false;
+            if (grip > 400 && (v[1] != 3751 || v[2] != 1513 || v[3] != 455)) return false;
+        }
+        if (grip == GRIP_RAW_CLOSE) closed = true;
+        if (closed && !lifted) {
+            if (v[0] != yaw || grip != GRIP_RAW_CLOSE) return false;
+            lifted = v[1] == 2496 && v[2] == 1117 && v[3] == 348;
+        }
+    }
+    return lifted;
+}
+
+static unsigned run_ground_repick_tests(void)
+{
+    const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    unsigned failed = 0;
+    for (unsigned src = 1; src <= 3; ++src) for (unsigned dst = 1; dst <= 3; ++dst) {
+        arm_cycle_plan_t drop, take;
+        if (!arm_cycle_configured_box_plan(src, true, &drop) ||
+            !arm_cycle_configured_box_plan(dst, false, &take)) return failed + 1;
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        sim_arm_fixture(&drop, false);
+        sim_arm_grip_contact_at(715);
+        bool ok = arm_cycle_demo_run(&drop) == ARM_CYCLE_OK &&
+                  verify_lift_trace(drop.pick.raw[0], false);
+        sim_arm_trace_reset();
+        ok &= arm_cycle_demo_run(&take) == ARM_CYCLE_OK && verify_lift_trace(1757, true);
+        printf("%s direct ground repick %u -> %u\n", ok ? "PASS" : "FAIL", src, dst);
+        if (!ok) ++failed;
     }
     return failed;
 }
@@ -784,8 +832,45 @@ static int run_arm_cycle_tests(void)
     }
     failed += run_arm_transfer_tests();
     failed += (unsigned)run_arm_demo_tests(false);
+    const sim_cfg_t home_cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    for (int manual = 0; manual <= 1; ++manual) {
+        for (int i = 0; i <= 15; ++i) {
+            arm_cycle_plan_t home = arm_calibrated_home_plan(), start = home;
+            if (i == 8) start.pick_above = (arm_cycle_pose_t){ ARM_CYCLE_GROUND_RAW };
+            else if (i == 9) start.pick_above = (arm_cycle_pose_t){{1757, 3755, 1522, 490}};
+            else if (i == 10) start.pick_above = (arm_cycle_pose_t){ ARM_NEW_PICK_ABOVE_RAW };
+            else if (i >= 11) {
+                const int headings[] = {1757,713,238,3839,240};
+                start.pick_above = (arm_cycle_pose_t){{headings[i-11],2496,1117,348}};
+            }
+            else if (i) {
+                arm_cycle_plan_t box;
+                arm_cycle_configured_box_plan(i == 7 ? 3 : (i - 1) % 3 + 1, false, &box);
+                start.pick_above = i <= 3 ? box.place_above : box.place;
+                if (i == 7) start.pick_above = (arm_cycle_pose_t){{3837,2473,685,328}};
+            }
+            sim_init(&home_cfg);
+            sys_init();
+            sys_set_abort(false);
+            sim_arm_fixture(&start, false);
+            arm_cycle_result_t rc = manual ? arm_cycle_home_key(&home) : arm_cycle_demo_home(&home);
+            const arm_cycle_pose_t want = { ARM_HOME_RAW };
+            bool ok = rc == ARM_CYCLE_OK && cycle_pose_reached(&want, home.grip_open, false);
+            int target;
+            arm_cycle_pose_t before;
+            for (unsigned k = 0; sim_arm_yaw_command(k, &target, &before); ++k) {
+                if (abs(target - before.raw[0]) <= 8) continue;
+                for (int j = 1; j < ARM_CYCLE_AXES; ++j)
+                    ok &= abs(before.raw[j] - home.transfer_joint[j - 1]) <= 8;
+            }
+            printf("%s calibrated home %s case %d result %d\n", ok ? "PASS" : "FAIL",
+                   manual ? "manual" : "boot", i, rc);
+            if (!ok) failed++;
+        }
+    }
     failed += run_arm_box_tests(false);
     failed += run_arm_box_tests(true);
+    failed += run_ground_repick_tests();
     failed += (unsigned)run_manual_move_tests();
     failed += run_arm_free_all_tests();
     printf("arm-cycle: %u failed\n", failed);

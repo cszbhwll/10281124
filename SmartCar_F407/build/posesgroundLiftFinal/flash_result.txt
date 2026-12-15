@@ -1,0 +1,35 @@
+17:35:46  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\build\posesgroundLiftFinal\SmartCar_F407.hex  ->  95232 bytes
+17:35:48  bootloader OK (boot line RTS=True, reset line DTR=False)
+17:35:48  chip id 0x413 (0x413 = STM32F405/407)
+17:35:48  erasing flash (about 10-30 s) ...
+17:36:06  erase done
+17:36:07  written 8192 / 95232 bytes
+17:36:08  written 16384 / 95232 bytes
+17:36:10  written 24576 / 95232 bytes
+17:36:11  written 32768 / 95232 bytes
+17:36:12  written 40960 / 95232 bytes
+17:36:13  written 49152 / 95232 bytes
+17:36:14  written 57344 / 95232 bytes
+17:36:16  written 65536 / 95232 bytes
+17:36:17  written 73728 / 95232 bytes
+17:36:18  written 81920 / 95232 bytes
+17:36:19  written 90112 / 95232 bytes
+17:36:20  write done, 95232 bytes
+17:36:32  verify OK
+17:36:36  [  0.000] ==== 智能搬运小车 启动 ====
+[  0.004] 固件：ServoBench 20261113，ST 1/2/3，夹爪 SC 4，俯仰 SC 5
+[  0.011] ==== 舵机测试模式：从已记录的路线或确认净空的姿态上电归位 ====
+[  0.200] [屏幕] ---+---+ | ---+--- | G0 P0 | HOME CHECK
+[  1.109] acycle: no home route at yaw=713 shoulder=2498 elbow=694 wrist=326
+[  1.126] 上电归位未完成：结果 3 步骤 direct home clearance check
+[  1.133] 先输入 sscan 看总线上有哪些舵机；snudge <ID> <步数> 小幅度转（最多 ±200 步 ≈ ±17°）；sfree <ID> 卸力
+[  1.145] 三个舵机出厂 ID 都是 1：改 ID 时总线上只能接一个（sid st 1 2 / sid st 1 3）
+[  1.155] 夹爪 SC09：只接夹爪时 sid sc 1 4；之后 snudge g <步数> 小幅度转，sfree g 卸力
+[  1.164] 俯仰 SC09：单独接入时 sid sc 1 5；snudge p <步数>，sfree p 卸力
+[  1.172] 待机：KEY0 桌面演示，KEY1 归位，KEY2 停止
+[  1.178] [屏幕] ---+---+ | ---+--- | G0 P0 | READY Z1
+[  3.274] > sread
+[  3.277] 回转 713  肩 2498  肘 694  夹爪 400
+[  3.282] 俯仰 SC09 ID 5 位置 326
+[  3.309] GINFO min=20 max=1003 torque=0 goal=400 loadRaw=0 V=5.7 T=20 moving=0
+

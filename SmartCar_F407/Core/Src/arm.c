@@ -348,6 +348,11 @@ static bool cycle_plan_ok(const arm_cycle_plan_t *p, bool dry)
         const arm_cycle_pose_t *above = side ? &p->place_above : &p->pick_above;
         if (cycle_diff(above->raw[0], via->raw[0]) > ARM_CYCLE_PICK_VIA_YAW_MAX) return false;
     }
+    if (p->use_box_lift) {
+        if (p->box_lift.raw[0] != p->pick.raw[0]) return false;
+        for (int i = 0; i < ARM_CYCLE_AXES; ++i)
+            if (!cycle_in_range(p, i, p->box_lift.raw[i])) return false;
+    }
     if (!cycle_in_range(p, C_GRIP, p->grip_open)) return false;
     if (dry) return cycle_in_range(p, C_GRIP, p->grip_dry_close) &&
                     p->grip_dry_close > p->grip_open + CYCLE_TOL[C_GRIP];
@@ -948,6 +953,13 @@ static arm_cycle_result_t cycle_transfer(const arm_cycle_plan_t *p, bool carryin
     if (returning) folded.raw[0] = end;
     const arm_cycle_pose_t *source = returning ? &p->place_above : &p->pick_above;
     const arm_cycle_pose_t *source_via = cycle_retract_via(p, returning);
+    /* The loaded lift never runs during empty return or home. */
+    if (!returning && p->use_box_lift) {
+        s_cycle_stage = "lift to carry height";
+        arm_cycle_result_t rc = cycle_move_segment(p, &p->box_lift, 0, false, carrying, false, CYCLE_WRITE_TARGET);
+        if (rc != ARM_CYCLE_OK) return rc;
+        source_via = NULL;
+    }
     bool blend_source = source_via && p->demo_grip_feedback &&
                         cycle_can_blend(p, source, source_via, &folded);
     if (source_via) {
@@ -994,6 +1006,7 @@ static int cycle_home_route(const arm_cycle_plan_t *p, arm_cycle_pose_t route[CY
 {
     int n = 0;
     route[n++] = p->pick_above;
+    if (p->calibrated_home && !p->use_retracted_transfer) route[n++] = p->pick;
     if (p->use_retracted_transfer) {
         if (p->use_pick_retract_via) route[n++] = p->pick_retract_via;
         int start = p->pick_above.raw[0], end = p->place_above.raw[0];
@@ -1111,6 +1124,10 @@ bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_
     if (!plan || box < 1 || box > sizeof box_pose / sizeof box_pose[0]) return false;
 
     *plan = arm_cycle_configured_plan(true);
+    plan->pick_above = (arm_cycle_pose_t){ ARM_NEW_PICK_ABOVE_RAW };
+    plan->pick_retract_via = (arm_cycle_pose_t){ ARM_NEW_PICK_RETRACT_VIA_RAW };
+    const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    for (int i = 0; i < ARM_CYCLE_AXES - 1; ++i) plan->transfer_joint[i] = transfer[i];
     plan->pick = (arm_cycle_pose_t){ ARM_CYCLE_GROUND_RAW };
     plan->pick_above.raw[0] = plan->pick.raw[0];
     plan->pick_retract_via.raw[0] = plan->pick.raw[0];
@@ -1130,7 +1147,23 @@ bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_
         plan->use_place_retract_via = plan->use_pick_retract_via;
         plan->use_pick_retract_via = false;
     }
+    const int lift[] = ARM_BOX_LIFT_JOINT_RAW;
+    plan->use_box_lift = true;
+    plan->box_lift.raw[0] = plan->pick.raw[0];
+    for (int i = 1; i < ARM_CYCLE_AXES; ++i) plan->box_lift.raw[i] = lift[i - 1];
     return true;
+}
+
+arm_cycle_plan_t arm_calibrated_home_plan(void)
+{
+    arm_cycle_plan_t plan;
+    arm_cycle_configured_box_plan(1, false, &plan);
+    plan.use_box_lift = false;
+    plan.calibrated_home = true;
+    plan.recovery_checks = true;
+    plan.pick_above = (arm_cycle_pose_t){ ARM_HOME_RAW };
+    plan.pick_retract_via.raw[0] = plan.pick_above.raw[0];
+    return plan;
 }
 
 static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool demo, bool home_only, bool *grip_started)
@@ -1247,6 +1280,10 @@ static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool de
         if (rc != ARM_CYCLE_OK) return rc;
     }
     arm_cycle_pose_t pick_lift = p->pick_above;
+    /* Clear the source with the wrist fixed. Ground passes the taught
+       waypoint once; box pickups move the shoulder and elbow to lift height. */
+    if (p->use_box_lift)
+        pick_lift = p->use_pick_retract_via ? p->pick_retract_via : p->box_lift;
     if (demo) {
         pick_lift.raw[C_PITCH] = p->pick.raw[C_PITCH];
     }
@@ -1272,7 +1309,8 @@ static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool de
         else
             LOG("acycle: %u/8 %s grip_target=%d", i + 1, step[i].name, step[i].grip);
         rc = step[i].transfer ? cycle_transfer(p, step[i].carrying, false) :
-             cycle_move(p, step[i].pose, step[i].grip, step[i].closing_loaded, step[i].carrying, false);
+             cycle_move_segment(p, step[i].pose, step[i].grip, step[i].closing_loaded, step[i].carrying, false,
+                                p->use_box_lift && step[i].pose == &pick_lift ? CYCLE_WRITE_TARGET : 0);
         if (rc != ARM_CYCLE_OK) {
             LOG("acycle: stopped at %s (%d)", s_cycle_stage, (int)rc);
             return rc;
@@ -1492,7 +1530,53 @@ static arm_cycle_result_t cycle_home_configured(const arm_cycle_plan_t *p, bool 
 {
     arm_cycle_plan_t demo;
     arm_cycle_result_t rc = cycle_demo_plan(p, &demo);
-    return rc == ARM_CYCLE_OK ? cycle_home_entry(&demo, requested) : rc;
+    if (rc != ARM_CYCLE_OK) return rc;
+    if (demo.calibrated_home) {
+        servo_motion_t now[ARM_CYCLE_SERVOS];
+        s_cycle_stage = "identify home route";
+        rc = cycle_read(&demo, now);
+        if (rc != ARM_CYCLE_OK) return rc;
+        /* Ground return follows the measured approach in reverse. */
+        const arm_cycle_pose_t low = { ARM_CYCLE_GROUND_RAW };
+        arm_cycle_pose_t above = { ARM_NEW_PICK_ABOVE_RAW };
+        arm_cycle_pose_t via = { ARM_NEW_PICK_RETRACT_VIA_RAW };
+        above.raw[0] = via.raw[0] = low.raw[0];
+        if (cycle_on_leg(&demo, now, &low, &above, 0) ||
+            cycle_on_leg(&demo, now, &above, &via, 0)) {
+            if (cycle_diff(low.raw[0], demo.pick_above.raw[0]) > CYCLE_TOL[0]) {
+                demo.use_place_retract_via = true;
+                demo.place_retract_via = via;
+            } else {
+                demo.use_retracted_transfer = false;
+                demo.use_pick_retract_via = false;
+            }
+            demo.place = low;
+            demo.place_above = above;
+            demo.pick = via;
+            if (!cycle_plan_ok(&demo, true)) return ARM_CYCLE_BAD_PLAN;
+            return cycle_home_entry(&demo, requested);
+        }
+        /* A lift can end on any of the four taught headings. Fold at that
+           heading before rotating, even when resuming from the lift itself. */
+        for (unsigned box = 0; box <= 3; ++box) {
+            arm_cycle_plan_t candidate;
+            if (!arm_cycle_configured_box_plan(box ? box : 1, box != 0, &candidate))
+                return ARM_CYCLE_BAD_PLAN;
+            arm_cycle_pose_t folded = candidate.pick;
+            for (int j = 1; j < ARM_CYCLE_AXES; ++j)
+                folded.raw[j] = demo.transfer_joint[j - 1];
+            if (cycle_on_leg(&demo, now, &candidate.box_lift, &folded, 0))
+                demo.place = candidate.box_lift;
+            else if (box && cycle_on_leg(&demo, now, &folded, &candidate.pick, 0))
+                demo.place = candidate.pick;
+            else continue;
+            demo.place_above = folded;
+            if (!cycle_plan_ok(&demo, true)) return ARM_CYCLE_BAD_PLAN;
+            LOG("home: matched station %u", box);
+            break;
+        }
+    }
+    return cycle_home_entry(&demo, requested);
 }
 
 arm_cycle_result_t arm_cycle_demo_home(const arm_cycle_plan_t *p) { return cycle_home_configured(p, false); }

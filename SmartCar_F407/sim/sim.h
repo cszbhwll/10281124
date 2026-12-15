@@ -57,6 +57,8 @@ void sim_arm_fixture(const arm_cycle_plan_t *plan, bool material);
 void sim_arm_fault(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms);
 void sim_arm_fault_window(sim_arm_fault_t fault, uint8_t id, uint32_t at_ms, uint32_t until_ms);
 unsigned sim_arm_write_count(void);
+void sim_arm_trace_reset(void);
+bool sim_arm_goal(unsigned i, arm_cycle_pose_t *goal, int *grip);
 bool sim_arm_placed(const arm_cycle_pose_t *pose);
 bool sim_arm_last_release_pose(arm_cycle_pose_t *pose);
 void sim_arm_grip_bias(int opening, int closing);  /* 两个方向各自少走的格数 */

@@ -38,6 +38,16 @@ static sim_arm_fault_t s_arm_fault;
 static uint8_t s_arm_fault_id;
 static uint32_t s_arm_fault_at, s_arm_fault_until;
 static unsigned s_arm_writes;
+static struct { arm_cycle_pose_t pose; int grip; } arm_goals[256];
+static unsigned arm_goal_count;
+void sim_arm_trace_reset(void) { arm_goal_count = 0; }
+bool sim_arm_goal(unsigned i, arm_cycle_pose_t *goal, int *grip)
+{
+    if (i >= arm_goal_count) return false;
+    *goal = arm_goals[i].pose;
+    *grip = arm_goals[i].grip;
+    return true;
+}
 static int s_arm_open_bias, s_arm_close_bias;
 static uint32_t s_arm_grip_retarget_until;
 static int s_arm_first_grip_move, s_arm_grip_command;
@@ -214,6 +224,7 @@ void sim_init(const sim_cfg_t *cfg)
     sc[SIM_PITCH] = (sv_t){ .pos = 512, .goal = 512 };
     s_arm_fault = SIM_ARM_NORMAL;
     s_arm_writes = 0;
+    sim_arm_trace_reset();
     s_arm_open_bias = 0;
     s_arm_close_bias = 0;
     s_arm_grip_retarget_until = 0;
@@ -591,6 +602,13 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 s_arm_release_seen = true;
                 grip_open();
             }
+        }
+        if (((!scs && reg == SREG_ACC) || (scs && reg == 42)) &&
+            arm_goal_count < sizeof arm_goals / sizeof arm_goals[0]) {
+            unsigned i = arm_goal_count++;
+            for (int j = 0; j < 3; ++j) arm_goals[i].pose.raw[j] = st[j+1].goal;
+            arm_goals[i].pose.raw[3] = sc[SIM_PITCH].goal;
+            arm_goals[i].grip = s_arm_grip_command;
         }
         servo_reply(ch, id, NULL, 0);
     }

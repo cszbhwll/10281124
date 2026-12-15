@@ -53,11 +53,11 @@ void app_main(void)
         display_set_status("HOME CHECK");
         sys_wait_ms(1000);  /* 给舵机上电与通信留出时间，KEY2/stop 可取消 */
         if (!sys_aborted() && !port_key_down(PORT_KEY_AUX)) {
-            const arm_cycle_plan_t plan = arm_cycle_configured_plan(true);
+            const arm_cycle_plan_t plan = arm_calibrated_home_plan();
             port_led(0, true);
             arm_cycle_result_t r = arm_cycle_demo_home(&plan);
             port_led(0, false);
-            if (r == ARM_CYCLE_OK) LOG("上电归位：已在取料上方");
+            if (r == ARM_CYCLE_OK) LOG("上电归位：已在示教归位点");
             else LOG("上电归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
         }
     }
