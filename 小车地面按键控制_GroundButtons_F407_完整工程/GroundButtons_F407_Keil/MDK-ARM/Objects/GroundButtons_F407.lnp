@@ -27,6 +27,8 @@
 ".\objects\stm32f4xx_hal_tim.o"
 ".\objects\stm32f4xx_hal_tim_ex.o"
 ".\objects\stm32f4xx_hal_uart.o"
+".\objects\arm.o"
+".\objects\bus_servo.o"
 --strict --scatter ".\GroundButtons_F407.sct"
 --strict --summary_stderr --info summarysizes --entry=Reset_Handler --summary_stderr --info summarysizes --map --load_addr_map_info --xref --callgraph --symbols
 --info sizes --info totals --info unused --info veneers

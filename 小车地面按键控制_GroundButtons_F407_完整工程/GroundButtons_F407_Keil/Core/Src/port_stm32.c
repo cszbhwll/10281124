@@ -4,7 +4,7 @@
  * 引脚分配（对照 EXPLORER_V3.4 原理图选的空闲/可用引脚）：
  *   I2C1   PB8=SCL  PB9=SDA     → 幻尔电机驱动板（与板载 IIC 器件同一条总线，地址不冲突）
  *   USART1 PA9=TX   PA10=RX     → 板载 USB 转串口（CH340），日志/调试命令，115200
- *   本独立版本不初始化 USART2/3/6，不发送机械臂/视觉命令。
+ *   USART2 PA2/PA3 → ST3215/SC09 五舵机总线，1Mbps。
  *   KEY0 PE4 / KEY1 PE3 / KEY2 PE2（按下为低）  WK_UP PA0（按下为高）
  *   LED  DS0=PF9  DS1=PF10（低电平亮）   BEEP PF8（高电平响）
  * 串口接线：单片机 TX 接对方 RX，RX 接对方 TX，并且必须共地（GND 连在一起）。
@@ -178,6 +178,7 @@ void port_init(void)
     s_log_rx_fault = false;
     gpio_open();
     uart_open(&huart1, USART1, LOG_BAUD);
+    uart_open(&huart2, USART2, 1000000U);
     i2c_open();
 }
 

@@ -1,9 +1,10 @@
 /* Timed ground jogs, with one explicit enable per motion. No position claim. */
 #include "ground_drive.h"
 #include "ground_tuning.h"
+#include "arm.h"
+#include "sys.h"
 #include "motor_drv.h"
 #include "port.h"
-#include "sys.h"
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -38,6 +39,8 @@ static const char *const motion_label[3] = {"forward","turn-left","turn-right"};
 static bool keys_armed,release_tracking,key_raw[3],key_stable[3];
 static uint32_t release_since,key_changed_at[3];
 static bool arm_once(void);
+static void fault(const char *reason);
+static bool sequence_midpoint_done;
 
 /* Fresh release of BOTH motion buttons is required after boot, stop or fault. */
 static void inhibit_keys(void)
@@ -53,6 +56,10 @@ static void inhibit_keys(void)
 bool ground_drive_running(void) { return running; }
 bool ground_drive_faulted(void) { return locked; }
 bool ground_drive_enabled(void) { return enabled; }
+void ground_drive_emergency_abort(const char *reason)
+{
+    if (!locked) fault(reason ? reason : "external emergency stop");
+}
 
 static int zero_outputs(void)
 {
@@ -138,14 +145,33 @@ static void setup_board(void)
     inhibit_keys();
     memset(out,0,sizeof(out));
     if (!valid_config()) { fault("invalid mapping, signs or wheel trim"); return; }
-    if (motor_drv_init()) { fault("motor board init failed"); return; }
-    ready=true;
-    if (!sample_counts()) return;
-    memcpy(baseline,counts,sizeof(baseline));
+    if (motor_drv_init()) {
+        /* Do not latch a software lock on startup NACK. Keep all motion gated
+         * by ready=false and retry initialization from the main poll loop. */
+        ready=false; enabled=false; running=false; sequence_active=false; level=0;
+        last_retry=port_millis();
+        LOG("WAIT: motor board init failed; outputs remain inhibited, retrying.");
+        return;
+    }
+    int32_t fresh[4];
+    if (motor_drv_read_counts(fresh)) {
+        ready=false; enabled=false; running=false; sequence_active=false; level=0;
+        have_counts=false;
+        last_retry=port_millis();
+        LOG("WAIT: encoder read failed during startup; outputs remain inhibited, retrying.");
+        return;
+    }
+    uint32_t now=port_millis();
+    for (int i=0;i<4;++i) {
+        counts[i]=previous[i]=baseline[i]=fresh[i];
+        delta[i]=0;
+        last_pulse[i]=now;
+    }
+    sample_at=now; sample_dt=0; have_counts=true; ready=true;
     if (port_key_down(PORT_KEY_AUX)) { fault("KEY2 pressed"); return; }
     locked=false;
     clear_input();
-    LOG("READY GroundButtons. KEY0=run 16-stage fwd-left sequence; KEY1=left; WK_UP=right; KEY2=stop.");
+    LOG("READY GroundButtons+ArmCycle. KEY0=route with arm cycle at midpoint; KEY1=left; WK_UP=right; KEY2=stop.");
 }
 
 static void status(void)
@@ -153,7 +179,7 @@ static void status(void)
     LOG("GroundButtons ready=%d enabled=%d locked=%d running=%d goal=%u out_level=%u I2C_errors=%lu",
         ready,enabled,locked,running,goal,level,(unsigned long)motor_drv_error_count());
     LOG("output M1..M4: %d %d %d %d",out[0],out[1],out[2],out[3]);
-    if (!running) LOG("KEY0 sequence fwd/left/fwd/left (%d/%lums, %d/%lums); KEY1/WK_UP manual turn; release_ready=%d",
+    if (!running) LOG("KEY0 16-stage route + arm cycle at first-forward midpoint (%d/%lums, %d/%lums); KEY1/WK_UP turn; release_ready=%d",
         GROUND_BUTTON_FWD_SPEED,(unsigned long)GROUND_BUTTON_FWD_TIME_MS,
         GROUND_BUTTON_TURN_SPEED,(unsigned long)GROUND_BUTTON_TURN_TIME_MS,keys_armed);
     if (have_counts) LOG("ENC raw=%ld,%ld,%ld,%ld d=%ld,%ld,%ld,%ld dt=%lums age=%lums",
@@ -173,7 +199,7 @@ static void status(void)
 static void help(void)
 {
     LOG("GroundButtons: help | status | enc | enable | stop/s | reset | zero | watch 0/1");
-    LOG("KEY0=16-stage sequence (fwd,left repeated 8x); KEY1=left; WK_UP=right; KEY2=stop+lock.");
+    LOG("KEY0=16-stage fwd/left route; arm cycle pauses at first-forward midpoint. KEY1=left; WK_UP=right; KEY2=stop+lock.");
     LOG("Sequence uses fwd %d/%lums and turn %d/%lums.",
         GROUND_BUTTON_FWD_SPEED,(unsigned long)GROUND_BUTTON_FWD_TIME_MS,
         GROUND_BUTTON_TURN_SPEED,(unsigned long)GROUND_BUTTON_TURN_TIME_MS);
@@ -235,18 +261,51 @@ static void move(unsigned dir,unsigned speed,uint32_t ms)
 
 static void start_button_sequence(void)
 {
+    arm_cycle_plan_t plan;
+    arm_cycle_result_t arm_result;
     if (!arm_once()) return;
+    sys_set_abort(0);
+    plan=arm_cycle_configured_plan(true);
+    LOG("SEQUENCE preflight: use guarded manual home route before driving");
+    arm_result=arm_cycle_home_key(&plan);
+    if (arm_result!=ARM_CYCLE_OK) {
+        fault("arm cycle could not reach known start pose");
+        LOG("arm_cycle home result=%d stage=%s",(int)arm_result,arm_cycle_last_stage());
+        return;
+    }
     sequence_active=true;
     sequence_stage=0;
-    LOG("SEQUENCE start: 16 stages, forward/left alternating. KEY2 stops and locks.");
-    begin_move(button_sequence[sequence_stage],GROUND_BUTTON_FWD_SPEED,GROUND_BUTTON_FWD_TIME_MS);
+    sequence_midpoint_done=false;
+    LOG("SEQUENCE start: 16 stages; arm cycle pauses halfway through first forward.");
+    begin_move(button_sequence[sequence_stage],GROUND_BUTTON_FWD_SPEED,GROUND_BUTTON_FWD_TIME_MS/2U);
 }
 
 static void next_sequence_stage(void)
 {
+    arm_cycle_plan_t plan;
+    arm_cycle_result_t arm_result;
     if (!sequence_active) return;
     if (zero_outputs()) { fault("sequence boundary stop write failed"); return; }
     running=false; level=0; enabled=false;
+    if (sequence_stage==0U && !sequence_midpoint_done) {
+        sequence_midpoint_done=true;
+        sys_set_abort(0);
+        plan=arm_cycle_configured_plan(true);
+        LOG("SEQUENCE midpoint: chassis stopped; run arm cycle");
+        arm_result=arm_cycle_demo_run(&plan);
+        if (arm_result==ARM_CYCLE_OK) {
+            LOG("arm cycle reached place pose; return arm to taught start before driving");
+            arm_result=arm_cycle_demo_home(&plan);
+        }
+        if (arm_result!=ARM_CYCLE_OK) {
+            LOG("arm cycle failed result=%d stage=%s; route cancelled",(int)arm_result,arm_cycle_last_stage());
+            fault("arm cycle failed; route cancelled");
+            return;
+        }
+        begin_move(0U,GROUND_BUTTON_FWD_SPEED,
+                   GROUND_BUTTON_FWD_TIME_MS-GROUND_BUTTON_FWD_TIME_MS/2U);
+        return;
+    }
     ++sequence_stage;
     if (sequence_stage>=BUTTON_SEQUENCE_LENGTH) {
         sequence_active=false;
@@ -337,6 +396,7 @@ void ground_drive_command(char *line)
     if (n==1 && (!strcmp(a[0],"status") || !strcmp(a[0],"enc"))) { status(); return; }
     if (n==1 && !strcmp(a[0],"reset")) {
         stop("reset");
+        sys_set_abort(0);
         if (zero_outputs()) { fault("reset stop write failed"); return; }
         setup_board(); return;
     }
@@ -396,6 +456,10 @@ void ground_drive_poll(void)
 {
     safety();
     uint32_t now=port_millis();
+    if (!ready && !locked && (uint32_t)(now-last_retry)>=1000U) {
+        last_retry=now;
+        setup_board();
+    }
     if (locked && (uint32_t)(now-last_retry)>=100U) {
         last_retry=now; (void)zero_outputs();
     }

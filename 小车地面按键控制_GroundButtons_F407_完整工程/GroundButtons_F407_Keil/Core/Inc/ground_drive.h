@@ -8,4 +8,5 @@ void ground_drive_command(char *line);
 bool ground_drive_running(void);
 bool ground_drive_faulted(void);
 bool ground_drive_enabled(void);
+void ground_drive_emergency_abort(const char *reason);
 #endif

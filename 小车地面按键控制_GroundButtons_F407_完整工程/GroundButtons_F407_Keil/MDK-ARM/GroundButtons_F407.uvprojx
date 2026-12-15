@@ -339,7 +339,7 @@
               <MiscControls>-std=c99 -fno-common -Wno-unused-parameter</MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>..\Core\Inc;..\Tune;..\Drivers\STM32F4xx_HAL_Driver\Inc;..\Drivers\STM32F4xx_HAL_Driver\Inc\Legacy;..\Drivers\CMSIS\Device\ST\STM32F4xx\Include;..\Drivers\CMSIS\Include</IncludePath>
+              <IncludePath>..\Core\Inc;..\Core\Arm;..\Tune;..\Drivers\STM32F4xx_HAL_Driver\Inc;..\Drivers\STM32F4xx_HAL_Driver\Inc\Legacy;..\Drivers\CMSIS\Device\ST\STM32F4xx\Include;..\Drivers\CMSIS\Include</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -542,6 +542,21 @@
               <FileName>stm32f4xx_hal_uart.c</FileName>
               <FileType>1</FileType>
               <FilePath>..\Drivers\STM32F4xx_HAL_Driver\Src\stm32f4xx_hal_uart.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>04_Arm_Cycle</GroupName>
+          <Files>
+            <File>
+              <FileName>arm.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Arm\arm.c</FilePath>
+            </File>
+            <File>
+              <FileName>bus_servo.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>..\Core\Arm\bus_servo.c</FilePath>
             </File>
           </Files>
         </Group>
