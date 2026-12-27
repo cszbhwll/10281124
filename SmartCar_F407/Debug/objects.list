@@ -6,6 +6,7 @@
 "./Core/Src/display.o"
 "./Core/Src/field.o"
 "./Core/Src/imu_mpu6050.o"
+"./Core/Src/integrated.o"
 "./Core/Src/main.o"
 "./Core/Src/mission.o"
 "./Core/Src/motor_drv.o"

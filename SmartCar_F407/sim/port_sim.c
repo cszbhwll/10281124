@@ -25,6 +25,7 @@ int port_i2c_read(uint8_t a, uint8_t r, uint8_t *d, uint16_t n) { return sim_i2c
 int port_i2c_probe(uint8_t a) { return a == 0x34 ? 0 : -1; }
 
 void port_uart_write(port_uart_t ch, const uint8_t *d, uint16_t n) { sim_uart_tx((int)ch, d, n); }
+bool port_uart_rx_fault(void) { return false; }
 int port_uart_read_byte(port_uart_t ch, uint8_t *o) { return sim_uart_rx((int)ch, o); }
 void port_uart_flush_rx(port_uart_t ch) { uint8_t c; while (sim_uart_rx((int)ch, &c)) {} }
 

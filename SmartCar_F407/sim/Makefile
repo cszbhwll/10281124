@@ -8,7 +8,7 @@ LDLIBS += -lm
 ifeq ($(OS),Windows_NT)
 LDLIBS += -lshell32
 endif
-APP_SRC  = imu_mpu6050.c sys.c field.c motor_drv.c chassis.c nav.c bus_servo.c arm.c vision.c display.c task_code.c mission.c console.c obstacle.c tof_vl53l0x.c
+APP_SRC  = imu_mpu6050.c sys.c field.c motor_drv.c chassis.c nav.c bus_servo.c arm.c vision.c display.c task_code.c mission.c integrated.c console.c obstacle.c tof_vl53l0x.c
 SRC      = $(addprefix ../Core/Src/,$(APP_SRC)) world.c port_sim.c sim_main.c
 TEST_SRC = $(addprefix ../Core/Src/,task_code.c) test_task.c
 
@@ -17,8 +17,13 @@ all: sim test_task
 sim: $(SRC) $(wildcard ../Core/Inc/*.h) sim.h replay_template.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(SRC) $(LDLIBS)
 
+.PHONY: integrated
+integrated:
+	$(CC) $(filter-out -DSERVO_TEST_MODE=0,$(CPPFLAGS)) -DSERVO_TEST_MODE=1 $(CFLAGS) -o sim_car $(SRC) $(LDLIBS)
+	./sim_car --integrated
+
 test_task: $(TEST_SRC)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(TEST_SRC) $(LDLIBS)
 
 clean:
-	rm -f sim test_task
+	rm -f sim sim_car test_task

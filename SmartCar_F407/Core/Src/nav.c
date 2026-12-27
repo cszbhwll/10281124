@@ -143,12 +143,12 @@ void nav_update(void)
     /* 线速度大小：越近越慢，并保证来得及刹车 */
     float v = g->vmax;
     float dist_b = dist;
-    if (g->pass && g->v_exit < 80.0f) {
-        /* 急转弯的途经点：电机和控制周期有约 0.1s 的滞后，按“0.1s 之后的位置”算刹车，
+    if ((g->pass && g->v_exit < 80.0f) || (SERVO_TEST_MODE && !g->pass)) {
+        /* 急转弯和最终停靠分别按 100 ms、73 ms 的速度滞后预估刹车点，
            否则会冲过拐点几十毫米（贴着加工区的外圈车道上就压线了） */
         float mvx, mvy, mw;
         chassis_measured_velocity(&mvx, &mvy, &mw);
-        dist_b = dist - 0.1f * hypotf(mvx, mvy);
+        dist_b = dist - (g->pass ? 0.1f : 0.073f) * hypotf(mvx, mvy);
         if (dist_b < 0) dist_b = 0;
     }
     float v_brake = sqrtf(g->v_exit * g->v_exit + 2.0f * NAV_ACC_MMPS2 * 0.8f * dist_b);
@@ -160,7 +160,13 @@ void nav_update(void)
     /* 角速度 */
     float wmax = DEG2RAD(NAV_WMAX_DPS);
     float w = NAV_KP_ANG * eth;
-    float w_brake = sqrtf(2.0f * DEG2RAD(NAV_WACC_DPS2) * 0.8f * fabsf(eth));
+    float turn_left = fabsf(eth);
+#if SERVO_TEST_MODE
+    float vxf, vyf, wf;
+    chassis_measured_velocity(&vxf,&vyf,&wf);
+    if (wf*eth > 0) turn_left = fmaxf(0,turn_left - 0.07f*fabsf(wf));
+#endif
+    float w_brake = sqrtf(2.0f * DEG2RAD(NAV_WACC_DPS2) * 0.8f * turn_left);
     if (fabsf(w) > w_brake) w = copysignf(w_brake, eth);
     w = clampf(w, -wmax, wmax);
     if (fabsf(eth) > g->ang_tol * 0.5f && fabsf(w) < MIN_W_RADPS) w = copysignf(MIN_W_RADPS, eth);

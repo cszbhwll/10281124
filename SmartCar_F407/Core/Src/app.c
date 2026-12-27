@@ -2,8 +2,8 @@
  * app.c —— 上电后的总流程
  *
  *   上电 → 初始化各模块 → 待机（屏幕显示 READY 和启停区号）
- *     按 KEY1：切换启停区 1/2
- *     按 KEY0：一键启动；舵机测试模式只运行桌面空载演示（按 KEY2 停止）
+ *     五轴固件 KEY1 归位，KEY0 保留原演示，KEY2 停止
+ *     串口 link / track / rehearse / race 显式启动底盘联动
  *     电脑串口输入命令：单项调试（输入 help 查看）
  */
 #include "app.h"
@@ -46,9 +46,10 @@ void app_main(void)
     display_init();
 
 #if SERVO_TEST_MODE
-    LOG("固件：ServoBench 20261113，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
+    motor_drv_init(); /* 上电置零。未接驱动板仍能独立调臂，行车命令会重新探测。 */
+    LOG("固件：SmartCar F407 Unified v1.1.1，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
 #if ARM_CYCLE_DEMO_HOME_ON_BOOT
-    LOG("==== 舵机测试模式：从已记录的路线或确认净空的姿态上电归位 ====");
+    LOG("==== 五轴联动：从已记录的路线或确认净空的姿态上电归位 ====");
     if (!port_key_down(PORT_KEY_AUX)) {
         display_set_status("HOME CHECK");
         sys_wait_ms(1000);  /* 给舵机上电与通信留出时间，KEY2/stop 可取消 */
@@ -64,7 +65,7 @@ void app_main(void)
     sys_key_resync(PORT_KEY_START);
     sys_key_resync(PORT_KEY_ZONE);
 #else
-    LOG("==== 舵机测试模式：机械臂上电不动 ====");
+    LOG("==== 五轴联动：机械臂上电不动 ====");
 #endif
     LOG("先输入 sscan 看总线上有哪些舵机；snudge <ID> <步数> 小幅度转（最多 ±200 步 ≈ ±17°）；sfree <ID> 卸力");
     LOG("三个舵机出厂 ID 都是 1：改 ID 时总线上只能接一个（sid st 1 2 / sid st 1 3）");
@@ -80,7 +81,7 @@ void app_main(void)
     int zone = 1;
     show_ready(zone);
 #if SERVO_TEST_MODE
-    LOG("待机：KEY0 桌面演示，KEY1 归位，KEY2 停止");
+    LOG("待机：start 只动臂，link/track/race 整车，help 说明。KEY0 桌面演示，KEY1 归位，KEY2 停止");
 #else
     LOG("待机：KEY1 切换启停区，KEY0 启动；串口输入 help 查看调试命令");
 #endif

@@ -30,7 +30,7 @@ $(BUILD)/$(TARGET).elf: $(OBJS)
 
 $(BUILD)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
 
 $(BUILD)/%.o: %.s
 	@mkdir -p $(dir $@)
@@ -38,5 +38,7 @@ $(BUILD)/%.o: %.s
 
 clean:
 	rm -rf $(BUILD)
+
+-include $(OBJS:.o=.d)
 
 .PHONY: all clean

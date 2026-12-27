@@ -18,6 +18,7 @@
 #include "field.h"
 #include "obstacle.h"
 #include "robot_config.h"
+#include "integrated.h"
 #include <string.h>
 #include <stdlib.h>
 #include <stdio.h>
@@ -75,6 +76,7 @@ static void cmd_servo_probe(void)
 
 static char s_buf[64];
 static int  s_len;
+static bool s_bad_line;
 static char s_cmd[64];
 static bool s_pending;
 static bool s_test_active;
@@ -87,8 +89,17 @@ static unsigned s_completed;
 void console_poll(void)
 {
     uint8_t c;
+    if (port_uart_rx_fault()) {
+        port_uart_flush_rx(PORT_UART_LOG);
+        s_bad_line = s_pending = false;
+        s_len = 0;
+        sys_set_abort(true);
+        LOG("console: RX error, stopped");
+        return;
+    }
     while (port_uart_read_byte(PORT_UART_LOG, &c)) {
         if (c == '\r' || c == '\n') {
+            if (s_bad_line) { s_bad_line = false; s_len = 0; continue; }
             if (s_len == 0) continue;
             s_buf[s_len] = 0;
             s_len = 0;
@@ -99,9 +110,9 @@ void console_poll(void)
                 continue;
             }
             if (!s_pending && !s_test_active) { strcpy(s_cmd, s_buf); s_pending = true; }
-        } else if (s_len < (int)sizeof s_buf - 1) {
+        } else if (c && s_len < (int)sizeof s_buf - 1) {
             s_buf[s_len++] = (char)c;
-        }
+        } else s_bad_line = true;
     }
 }
 
@@ -111,6 +122,9 @@ static float argf(char **a, int n, int i, float def) { return i < n ? (float)ato
 static void help(void)
 {
     LOG("---------- 调试命令 ----------");
+#if SERVO_TEST_MODE
+    integrated_help();
+#else
     LOG("i2c                 扫描 I2C 总线");
     LOG("bat                 读电池电压");
     LOG("mot <1-4> <速度>    单独转某个通道 2 秒（速度 -45~45，脉冲/10ms）");
@@ -121,6 +135,7 @@ static void help(void)
     LOG("imu [0|off|on]      陀螺仪读数；0 累计角度清零；off/on 临时关闭/打开");
     LOG("goto <x> <y> <角度>  走到场地坐标；route 同参数但沿车道走");
     LOG("pose <x> <y> <角度>  设定当前位置；odom 显示当前位置");
+#endif
     LOG("sprobe              Scan all IDs at 8 baud rates; read only; restores UART");
     LOG("sbaud <baud>        Set controller UART baud only (test firmware)");
     LOG("sscan               扫描舵机总线上的 ID 1~20，打印位置/电压/温度（舵机不动）");
@@ -142,17 +157,23 @@ static void help(void)
 #endif
     LOG("scal <ID>           ST3215 中位校准：把它现在的位置定义为 2048（掉电保存，舵机不动）");
     LOG("sping               检查 5 个舵机（只检查，不动）；sread 读舵机原始位置");
+#if !SERVO_TEST_MODE
     LOG("storque <0/1>       舵机卸力/上力（卸力后可用手掰，配合 sread 示教）");
     LOG("sraw <关节0-3> <值> 单独转一个舵机（0回转 1肩 2肘 3夹爪）");
+#endif
     LOG("sid <st|sc> <旧ID> <新ID>  改舵机 ID（总线上只接一个）；夹爪 SC09：sid sc 1 4");
+#if !SERVO_TEST_MODE
     LOG("arm <x> <y> <z>     机械臂夹持中心移动到车体坐标；ik 同参数只计算不动");
     LOG("grip <o|c>          夹爪开/合；fold 折叠；home 行车姿态");
     LOG("slot <0-2> <p|t>    放进(p)/取出(t)第 k 个载物槽");
     LOG("qr / tt             显示相机最近一次二维码/转盘数据");
+#endif
     LOG("vcheck <颜色1~6>    停车测试转盘识别和取料点，只显示结果，不移动");
+#if !SERVO_TEST_MODE
     LOG("tof                 8 个测距传感器的读数和已发现的障碍物；tof clear 清空障碍物");
     LOG("task <任务码> [区]  跳过读码，用给定任务码跑全程（调试用）");
     LOG("run [区]            跑全程（与按 KEY0 相同）");
+#endif
     LOG("stop 或 s           急停");
 }
 
@@ -346,6 +367,16 @@ static void execute(char *line)
     for (char *t = strtok(line, " "); t && n < 8; t = strtok(NULL, " ")) a[n++] = t;
     if (n == 0) return;
     const char *c = a[0];
+#if SERVO_TEST_MODE
+    s_test_active = true;
+    bool handled = integrated_command(n, a);
+    s_test_active = false;
+    if (handled) {
+        sys_key_resync(PORT_KEY_START);
+        sys_key_resync(PORT_KEY_ZONE);
+        return;
+    }
+#endif
     if (strcmp(c, "astatus") && strcmp(c, "saxis") && (strcmp(c, "smove") || n > 1))
         sys_set_abort(false);
 #if SERVO_TEST_MODE
@@ -354,7 +385,7 @@ static void execute(char *line)
         strcmp(c, "sfree") && strcmp(c, "scal") && strcmp(c, "sid") &&
         strcmp(c, "start") && strcmp(c, "sprobe") && strcmp(c, "sbaud") && strcmp(c, "acycle") && strcmp(c, "astatus") &&
         strcmp(c, "saxis") && strcmp(c, "smove") && strcmp(c, "vcheck") && strcmp(c, "ahome")) {
-        LOG("舵机测试模式：开放舵机调试、桌面演示、已标定的单次取放和 vcheck；底盘动作已禁用");
+        LOG("未知命令。输入 help 查看五轴、底盘和视觉联动指令");
         return;
     }
 #endif

@@ -21,6 +21,8 @@ static float   s_frac[4];                        /* 速度量化的小数部分�
 static int32_t s_last_cnt[4];
 static int32_t s_wheel_total[4];
 static bool    s_have_cnt;
+static int     s_ground[4];   /* timed drive in wheel pulses/10ms */
+static uint32_t s_stationary[4];
 static bool    s_enabled = true;
 static float   s_imu_offset;
 static bool    s_imu_ref;
@@ -32,7 +34,12 @@ void chassis_init(void)
     memset(&s_pose, 0, sizeof s_pose);
     s_cmd_vx = s_cmd_vy = s_cmd_w = 0;
     s_out_vx = s_out_vy = s_out_w = 0;
-    s_have_cnt = false;
+    s_have_cnt = s_imu_ref = false;
+    s_enabled = true;
+    s_meas_vx = s_meas_vy = s_meas_w = 0;
+    memset(s_ground, 0, sizeof s_ground);
+    memset(s_stationary, 0, sizeof s_stationary);
+    memset(s_wheel_total, 0, sizeof s_wheel_total);
     memset(s_frac, 0, sizeof s_frac);
 }
 
@@ -43,12 +50,23 @@ void chassis_set_velocity(float vx, float vy, float w)
     s_cmd_vx = vx; s_cmd_vy = vy; s_cmd_w = w;
 }
 
+void chassis_ground(int forward, int left, int ccw)
+{
+    s_ground[0] = forward - left - ccw;
+    s_ground[1] = forward + left + ccw;
+    s_ground[2] = forward + left - ccw;
+    s_ground[3] = forward - left + ccw;
+}
+
 void chassis_stop_now(void)
 {
     s_cmd_vx = s_cmd_vy = s_cmd_w = 0;
     s_out_vx = s_out_vy = s_out_w = 0;
+    chassis_ground(0, 0, 0);
+    memset(s_frac, 0, sizeof s_frac);
+    memset(s_stationary, 0, sizeof s_stationary);
     int8_t z[4] = { 0, 0, 0, 0 };
-    if (motor_drv_ok()) motor_drv_set_speed(z);
+    if (motor_drv_ok()) for (int k = 0; k < 3; ++k) if (!motor_drv_set_speed(z)) break;
 }
 
 pose_t chassis_pose(void) { return s_pose; }
@@ -85,6 +103,18 @@ static void send_wheels(const float wheel_mmps[4])
         if (v < -MOTOR_SPEED_LIMIT) v = -MOTOR_SPEED_LIMIT;
         ch_speed[WHEEL_CH[i]] = (int8_t)(v * WHEEL_SIGN[i]);
     }
+#if SERVO_TEST_MODE
+    for (int i = 0; i < 4; ++i) {
+        if (s_ground[i]) ch_speed[WHEEL_CH[i]] = (int8_t)(s_ground[i] * WHEEL_SIGN[i]);
+        if (!ch_speed[WHEEL_CH[i]]) s_stationary[i] = 0;
+        else if (!s_stationary[i]) s_stationary[i] = sys_now();
+        else if (sys_now() - s_stationary[i] >= 400u) {
+            LOG("drive: M%d encoder stopped", WHEEL_CH[i] + 1);
+            sys_set_abort(true);
+            return;
+        }
+    }
+#endif
     motor_drv_set_speed(ch_speed);
 }
 
@@ -106,6 +136,7 @@ static void update_odometry(float dt)
     for (int i = 0; i < 4; i++) {
         int ch = WHEEL_CH[i];
         int32_t dc = (cnt[ch] - s_last_cnt[ch]) * WHEEL_SIGN[i];
+        if (dc) s_stationary[i] = 0;
         s_wheel_total[i] += dc;
         d[i] = (float)dc * MM_PER_COUNT;
     }

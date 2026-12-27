@@ -5,6 +5,7 @@
  *         （直接双击 sim.exe 也会自动转去运行这个 .bat，保证用的是最新代码）
  *         ./sim 156+123+516+231 2        指定任务码和启停区（第3个参数：打滑百分比；第4个：1=装陀螺仪；
  *                                        第5个：障碍物摆法编号，0 = 不放障碍物，不写 = 随机）
+ *         make integrated  五轴整车联动测试，含限时和不限比赛时间两种入口
  *         ./sim --batch                  批量：多种任务码×两个启停区×打滑/噪声，打印汇总
  *
  * 单场运行结束后会生成 replay_<任务码>_zone<区>.html，用浏览器打开就能看动画回放。
@@ -20,6 +21,7 @@
 #include "vision.h"
 #include "display.h"
 #include "mission.h"
+#include "integrated.h"
 #include "task_code.h"
 #include "robot_config.h"
 #include "obstacle.h"
@@ -691,6 +693,167 @@ static unsigned run_ground_repick_tests(void)
 }
 
 #if SERVO_TEST_MODE
+
+static void car_reset(int zone, int camera, bool stall, unsigned stop_ms)
+{
+    sim_cfg_t c = { .seed = 1, .start_zone = zone, .task = "156+123+516+231",
+                          .vision_ring = true, .verbose = getenv("CAR_TRACE") != NULL };
+    const char *code = getenv("CAR_TASK");
+    if (camera == CAM_COURSE && code) snprintf(c.task,sizeof c.task,"%s",code);
+    sim_init(&c);
+    sim_keys_reset();
+    sys_init();
+    sys_set_abort(false);
+    field_init();
+    chassis_init();
+    vision_init();
+    display_init();
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    sim_arm_fixture(&h,false);
+    sim_arm_grip_contact_at(715);
+    sim_car_fixture(camera,stall,stop_ms);
+}
+
+static bool issue(const char *cmd, const char *want, int count)
+{
+    sim_console_feed(cmd);
+    sim_console_feed("\r\n");
+    console_poll();
+    if (!console_execute_pending()) return false;
+    unsigned legs;
+    const char *status = integrated_result(&legs);
+    bool ok = !strcmp(status,want) && (count < 0 || legs == (unsigned)count)
+        && sim_car_quiet() && !sim_car_overlap();
+    printf("  %s -> %s, legs=%u t=%u starts=%u overlap=%d\n",cmd,status,legs,
+           (unsigned)sim_time_ms(),sim_car_starts(),sim_car_overlap());
+    return ok;
+}
+
+static unsigned run_car_tests(void)
+{
+    unsigned failed = 0;
+    #define TEST(name,expr) do { bool pass = (expr); if (!pass) ++failed; \
+        printf("%s %s\n", pass ? "PASS" : "FAIL",name); } while (0)
+    car_reset(1,CAM_NORMAL,false,0);
+    TEST("missing calibration: no actuation",issue("race 1","failed",0) &&
+         !sim_arm_write_count() && !sim_car_starts());
+    vision_ring_t r;
+    sim_vision_feed("$RING,1,4,-2,0,3\n");
+    vision_poll();
+    TEST("ring number",vision_get_ring(&r,300) && r.number == 3 && r.dy == -2);
+    sim_vision_feed("$RING,1,nan,0,0,3\n");
+    vision_poll();
+    TEST("malformed ring invalidates last good frame",!vision_get_ring(&r,300));
+    car_reset(1,CAM_NORMAL,false,0);
+    TEST("timed forward",issue("jog f 8 900","ok",0) &&
+         sim_true_pose().x < field_start_pose(1).x - 40 && !sim_arm_write_count());
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_encoder_noise(1);
+    TEST("jog left: one count oscillation settles",issue("jog l 8 900","ok",0) && sim_time_ms()>1300);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_encoder_noise(2);
+    TEST("jog forward: creeping wheel rejects park",issue("jog f 8 900","failed",0) && !sim_arm_write_count());
+    car_reset(1,CAM_NORMAL,true,0);
+    TEST("encoder stopped",issue("jog f 8 2000","stopped",0) && sim_time_ms() < 1000);
+    car_reset(1,CAM_NORMAL,false,620);
+    TEST("serial stop",issue("jog f 8 2000","stopped",0) && sim_time_ms() < 650);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_key_down_between(PORT_KEY_AUX,2260,2440);
+    TEST("KEY2 during drive",issue("link 1","stopped",0) && sim_time_ms() < 2350 && sim_car_starts() == 1);
+    car_reset(1,CAM_NORMAL,false,8000);
+    TEST("stop in arm step suppresses restart",issue("link 2","stopped",0) && sim_car_starts() == 1);
+    for (int box = 1; box <= 3; ++box) {
+        char cmd[20];
+        snprintf(cmd,sizeof cmd,"link %d",box);
+        car_reset(1,CAM_NORMAL,false,0);
+        TEST("drive, park, arm twice, resume",issue(cmd,"ok",2) && sim_car_starts() == 2);
+    }
+    car_reset(1,CAM_NORMAL,false,0);
+    TEST("16 ground stages including split forward",issue("track 1","ok",2) && sim_car_starts() == 17);
+    car_reset(1,CAM_OFFSET,false,0);
+    TEST("correct 24 mm before confirmation",issue("align tt 6","ok",0) &&
+        fabsf(sim_true_pose().x - field_start_pose(1).x + 24) <= 5 && !sim_arm_write_count());
+    car_reset(1,CAM_WRONG,false,0);
+    TEST("wrong color",issue("align tt 2","failed",0) && !sim_car_starts());
+    car_reset(1,CAM_FROZEN,false,0);
+    TEST("single stale frame",issue("align tt 3","failed",0) && !sim_car_starts());
+    car_reset(1,CAM_NORMAL,false,0);
+    /* Teach synthetic stations through the normal console. These coordinates
+       exist only in this PC test process, never in firmware. */
+    const char *sites[] = {"tt","rough","stash","stack"};
+    for (int k=0; k<4; ++k) for (int above=0; above<2; ++above) {
+        arm_cycle_plan_t p = arm_calibrated_home_plan();
+        p.pick_above = (arm_cycle_pose_t){{1757, above?3110:3470-k*30, above?1250:1350-k*20,410+k*10}};
+        sim_arm_fixture(&p,false);
+        char cmd[40];
+        snprintf(cmd,sizeof cmd,"teach %s %s\n",sites[k],above?"above":"low");
+        sim_console_feed(cmd);
+        console_poll();
+        if (!console_execute_pending()) ++failed;
+    }
+    TEST("teach is read only",!sim_arm_write_count() && !sim_car_starts());
+    car_reset(1,CAM_OFFSET,false,0);
+    TEST("OpenMV ping response",issue("camera ping","ok",0) && !sim_arm_write_count());
+    car_reset(1,CAM_NORMAL,false,0);
+    TEST("missing camera blocks calibrated course",issue("rehearse 1","failed",0) &&
+         !sim_arm_write_count() && !sim_car_starts());
+    car_reset(1,CAM_OFFSET,false,0);
+    sim_arm_grip_contact_at(0);
+    TEST("zero-effort empty close blocks field transfer",issue("station tt take 1 3","failed",0) &&
+         !strcmp(arm_cycle_last_stage(),"close"));
+    car_reset(1,CAM_OFFSET,false,0);
+    TEST("single camera-guided station transfer",issue("station tt take 1 3","ok",1));
+    for (int zone=1; zone<=2; ++zone) {
+        car_reset(zone,CAM_COURSE,false,0);
+        char cmd[16];
+        snprintf(cmd,sizeof cmd,"race %d",zone);
+        unsigned legs;
+        {
+            bool ok = issue(cmd,"ok",24);
+            integrated_result(&legs);
+            sim_report_t timed_report;
+            sim_report(&timed_report,0,0);
+            TEST("competition deadline on taught five-axis route",ok && timed_report.in_start_zone && legs == 24 &&
+                 sim_time_ms() <= 180000 && dist2d(sim_true_pose().x,sim_true_pose().y,
+                 field_start_pose(zone).x,field_start_pose(zone).y) < 15);
+        }
+        car_reset(zone,CAM_COURSE,false,0);
+        snprintf(cmd,sizeof cmd,"rehearse %d",zone);
+        {
+            TEST("full rehearsal: 24 transfers and return",issue(cmd,"ok",24) &&
+                 dist2d(sim_true_pose().x,sim_true_pose().y,field_start_pose(zone).x,field_start_pose(zone).y) < 15);
+        }
+        sim_report_t sr;
+        sim_report(&sr,0,0);
+        printf("  course: lane=%d QR=%d inside=%d\n",sr.lane_violations,sr.qr_before_end,sr.in_start_zone);
+        TEST("QR, lane and start box",sr.qr_before_end && !sr.lane_violations && sr.in_start_zone);
+        int prev = GRIP_RAW_OPEN, changes = 0, grip;
+        arm_cycle_pose_t pose;
+        for (unsigned j=0; sim_arm_goal(j,&pose,&grip); ++j) {
+            if (grip == prev) continue;
+            if (grip == GRIP_RAW_OPEN || grip == GRIP_RAW_CLOSE) {
+                ++changes;
+                prev = grip;
+            }
+        }
+        TEST("24 closes and 24 releases",changes == 48 && prev == GRIP_RAW_OPEN);
+    }
+    car_reset(1,CAM_COURSE,false,0);
+    sim_tt_delay(30); /* Three seconds of empty frames on each target change */
+    bool delayed = issue("race 1","time",-1);
+    unsigned ran;
+    integrated_result(&ran);
+    sim_report_t delayed_report;
+    sim_report(&delayed_report,0,0);
+    TEST("late turntable still returns before deadline", delayed && ran < 24 && ran > 0 &&
+         delayed_report.in_start_zone && sim_time_ms() <= 180000);
+    car_reset(1,CAM_COURSE,false,0);
+    sim_tt_delay(240);
+    TEST("missing target: no pickup after alignment expires",issue("race 1","failed",0));
+    #undef TEST
+    return failed;
+}
+
 static int run_arm_sequence_tests(bool preview)
 {
     const sim_cfg_t cfg = { .verbose = preview, .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
@@ -1100,6 +1263,7 @@ static int run_arm_button_tests(void)
 static int sim_main_body(int argc, char **argv)
 {
 #if SERVO_TEST_MODE
+    if (argc > 1 && strcmp(argv[1], "--integrated") == 0) return run_car_tests() ? 1 : 0;
     if (argc > 1 && strcmp(argv[1], "--arm-sequence") == 0) return run_arm_sequence_tests(false);
     if (argc > 1 && strcmp(argv[1], "--arm-start") == 0) return run_arm_sequence_tests(true);
     if (argc > 1 && strcmp(argv[1], "--arm-buttons") == 0) return run_arm_button_tests();

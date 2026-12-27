@@ -15,8 +15,8 @@
 /* 串口通道编号 */
 typedef enum {
     PORT_UART_LOG = 0,     /* USART1 PA9/PA10，经板载 CH340 接电脑：打印日志、输入调试命令 */
-    PORT_UART_SERVO_ST,    /* USART2 PA2/PA3：ST3215 大舵机总线（经舵机驱动板，12V 支路） */
-    PORT_UART_SERVO_SC,    /* USART6 PC6/PC7：SC09 夹爪舵机总线（经另一块舵机驱动板，6V 支路） */
+    PORT_UART_SERVO_ST,    /* USART2 PA2/PA3：五轴共用信号，SC09 仍独立降压供电 */
+    PORT_UART_SERVO_SC,    /* USART6 PC6/PC7：保留的分总线配置 */
     PORT_UART_VISION,      /* USART3 PB10/PB11：摄像头/视觉模块 */
     PORT_UART_COUNT
 } port_uart_t;
@@ -45,6 +45,7 @@ int      port_i2c_probe(uint8_t addr7);
 void     port_uart_write(port_uart_t ch, const uint8_t *data, uint16_t len);
 int      port_uart_read_byte(port_uart_t ch, uint8_t *out);   /* 取到 1 个字节返回 1，没有返回 0 */
 void     port_uart_flush_rx(port_uart_t ch);
+bool     port_uart_rx_fault(void); /* consume console framing/overflow fault */
 
 /* 按键、指示灯、蜂鸣器 */
 bool     port_key_down(port_key_t key);    /* 当前是否按下（未消抖） */

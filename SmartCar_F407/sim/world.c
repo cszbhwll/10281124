@@ -38,7 +38,7 @@ static sim_arm_fault_t s_arm_fault;
 static uint8_t s_arm_fault_id;
 static uint32_t s_arm_fault_at, s_arm_fault_until;
 static unsigned s_arm_writes;
-static struct { arm_cycle_pose_t pose; int grip; } arm_goals[256];
+static struct { arm_cycle_pose_t pose; int grip; } arm_goals[4096];
 static unsigned arm_goal_count;
 void sim_arm_trace_reset(void) { arm_goal_count = 0; }
 bool sim_arm_goal(unsigned i, arm_cycle_pose_t *goal, int *grip)
@@ -131,6 +131,33 @@ static uint32_t s_tof_t;
 
 /* ---------- 视觉 ---------- */
 static int      v_mode;
+static int fixture_cam, target_color;
+static bool wheel_stall, overlap;
+static unsigned feed_stop, wheel_starts;
+static unsigned tt_frames, tt_delay_frames;
+static int noise_mode, noise_sample;
+void sim_encoder_noise(int mode) { noise_mode = mode; noise_sample = 0; }
+void sim_tt_delay(unsigned frames) { tt_delay_frames = frames; }
+
+bool sim_car_quiet(void)
+{
+    return !ch_cmd[0] && !ch_cmd[1] && !ch_cmd[2] && !ch_cmd[3];
+}
+
+bool sim_car_overlap(void) { return overlap; }
+unsigned sim_car_starts(void) { return wheel_starts; }
+
+void sim_car_fixture(int camera, bool stall, unsigned stop_ms)
+{
+    sim_encoder_noise(0);
+    fixture_cam = camera;
+    wheel_stall = stall;
+    feed_stop = stop_ms;
+    overlap = false;
+    wheel_starts = 0;
+    target_color = 0;
+    tt_delay_frames = tt_frames = 0;
+}
 static uint32_t v_next;
 
 /* ---------- 串口接收队列（模拟器 → 程序） ---------- */
@@ -249,6 +276,7 @@ void sim_init(const sim_cfg_t *cfg)
     s_grab_tt_ok = s_grab_rough_ok = 0;
     s_viol_t = 0; s_grab_at_viol = 0; s_qr_t = 0;
     v_mode = 0; v_next = 0;
+    sim_car_fixture(CAM_NORMAL,false,0);
     memset(RXQ, 0, sizeof RXQ);
     s_nfr = 0; s_nlg = 0; s_llen = 0;
     obs_generate();
@@ -355,7 +383,7 @@ void sim_arm_grip_load_on_lift(const arm_cycle_plan_t *plan, int output)
 void sim_arm_grip_contact_at(int raw)
 {
     s_arm_grip_contact_raw = raw;
-    s_arm_drop_loaded_grip_read = true;
+    s_arm_drop_loaded_grip_read = raw != 0;
 }
 
 int sim_arm_grip_command_at_yaw(unsigned i)
@@ -457,6 +485,7 @@ static void grip_open(void)
 void sim_i2c_write(uint8_t addr, uint8_t reg, const uint8_t *d, uint16_t n)
 {
     if (addr != MOTOR_DRV_I2C_ADDR) return;
+    if (reg == 51 && n == 4 && sim_car_quiet() && (d[0]||d[1]||d[2]||d[3])) ++wheel_starts;
     if (reg == 51 && n == 4) for (int i = 0; i < 4; i++) ch_cmd[i] = (float)(int8_t)d[i];
 }
 
@@ -466,6 +495,10 @@ int sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n)
     if (reg == 60 && n == 16) {
         for (int i = 0; i < 4; i++) {
             int32_t v = (int32_t)llround(ch_cnt[i]);
+            if (i == 2 && noise_mode && wheel_starts && sim_car_quiet()) {
+                ++noise_sample;
+                v += noise_mode == 1 ? (noise_sample & 1) : noise_sample;
+            }
             uint32_t u = (uint32_t)v;
             d[4 * i] = (uint8_t)u; d[4 * i + 1] = (uint8_t)(u >> 8); d[4 * i + 2] = (uint8_t)(u >> 16); d[4 * i + 3] = (uint8_t)(u >> 24);
         }
@@ -566,6 +599,8 @@ static void servo_packet(int ch, const uint8_t *b, int n)
     if (inst == 0x03) {
         uint8_t reg = p[0];
         s_arm_writes++;
+        if (!sim_car_quiet()) overlap = true;
+        for (int j = 0; j < 4; ++j) if (fabsf(ch_spd[j]) > 0.1f) overlap = true;
         if (reg == SREG_TORQUE) sv->torque = p[1] == 1;
         if (!scs && reg == SREG_ACC) {
             int target = p[2] | (p[3] << 8);
@@ -636,7 +671,15 @@ void sim_uart_tx(int ch, const uint8_t *d, uint16_t n)
     if (ch == PORT_UART_VISION) {
         for (int i = 0; i < n; i++) {
             uint8_t c = d[i];
-            if (c == '\n') { s_txbuf[ch][s_txlen[ch]] = 0; int m; if (sscanf((char *)s_txbuf[ch], "$MODE,%d", &m) == 1) v_mode = m; s_txlen[ch] = 0; }
+            if (c == '\n') { s_txbuf[ch][s_txlen[ch]] = 0; int m;
+                if (sscanf((char *)s_txbuf[ch], "$MODE,%d", &m) == 1) {
+                    if (m != v_mode) tt_frames = 0;
+                    v_mode = m;
+                }
+                else if (sscanf((char *)s_txbuf[ch], "$TARGET,%d", &m) == 1) target_color = m;
+                else if (!strcmp((char *)s_txbuf[ch], "$PING") && fixture_cam != CAM_NORMAL)
+                    sim_vision_feed("$HB,0,0\n");
+                s_txlen[ch] = 0; }
             else if (s_txlen[ch] < 127) s_txbuf[ch][s_txlen[ch]++] = c;
         }
         return;
@@ -654,6 +697,24 @@ static void vision_step(void)
     if (v_mode == 0 || s_t < v_next) return;
     v_next = s_t + 100;
     char line[64];
+    if (v_mode == 2 && fixture_cam != CAM_NORMAL) {
+        /* Synthetic color response, not an object or grasp simulation. */
+        if (fixture_cam == CAM_COURSE) {
+            pose_t tp = field_turntable_pose();
+            if (dist2d(P.x,P.y,tp.x,tp.y) > 30 || fabsf(wrap_pi(P.th-tp.th)) > DEG2RAD(4)) return;
+        }
+        int color = fixture_cam == CAM_WRONG ? 1 + target_color % 6 : target_color;
+        float x = fixture_cam == CAM_OFFSET ? 24 + P.x - field_start_pose(1).x : 0;
+        /* OpenMV all_produce.py requires 8 stable comparisons after
+         * first detection. Optional delay models waiting for that color. */
+        ++tt_frames;
+        bool visible = tt_frames > tt_delay_frames;
+        bool stable = fixture_cam != CAM_COURSE || tt_frames > tt_delay_frames + 8;
+        snprintf(line,sizeof line,"$TT,%d,%d,%.1f,0\n",visible ? color : 0,stable,x);
+        sim_vision_feed(line);
+        if (fixture_cam == CAM_FROZEN) v_next += 30000;
+        return;
+    }
     if (v_mode == 1) {
         if (P.x > 1950.0f && fabsf(P.y - 1200.0f) < 150.0f && fabsf(wrap_pi(P.th)) < DEG2RAD(20)) {
             if (!s_qr_t) s_qr_t = s_t;                         /* 第一次让相机看到二维码的时刻 */
@@ -686,14 +747,17 @@ static void vision_step(void)
             point_t ideal = field_to_robot(pp, rf.x, rf.y);       /* 程序认为圆环应该出现在相机画面的哪里 */
             if (dist2d(P.x, P.y, pp.x, pp.y) >= 110.0f) continue;
             /* 相机实际看到的：离这个位置最近的真实圆环 */
+            int seen = 0;
             point_t real = { 1e9f, 1e9f };
             for (int zz = 0; zz < 2; zz++) for (int nn = 1; nn <= 3; nn++) {
                 point_t tr = true_ring(zz, nn), c = field_to_robot(P, tr.x, tr.y);
-                if (hypotf(c.x - ideal.x, c.y - ideal.y) < hypotf(real.x - ideal.x, real.y - ideal.y)) real = c;
+                if (hypotf(c.x - ideal.x, c.y - ideal.y) < hypotf(real.x - ideal.x, real.y - ideal.y)) { real = c; seen = nn; }
             }
             if (hypotf(real.x - ideal.x, real.y - ideal.y) < 75.0f) {
                 snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,%.2f\n", real.x - ideal.x, real.y - ideal.y,
                          RAD2DEG(wrap_pi(P.th - pp.th)));
+                if (fixture_cam == CAM_COURSE)
+                    snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,0,%d\n",real.x-ideal.x,real.y-ideal.y,seen);
                 sim_vision_feed(line);
                 return;
             }
@@ -894,12 +958,13 @@ void sim_step_1ms(void)
 {
     const float dt = 0.001f;
     s_t++;
+    if (s_t == feed_stop) sim_console_feed("stop\n");
 
     /* 电机：一阶惯性，时间常数 60ms */
     static const int8_t WCH[4] = WHEEL_CH_INIT, WSG[4] = WHEEL_SIGN_INIT;
     for (int i = 0; i < 4; i++) {
         ch_spd[i] += (ch_cmd[i] - ch_spd[i]) * dt / 0.06f;
-        ch_cnt[i] += (double)ch_spd[i] * 100.0 * dt;
+        if (!wheel_stall) ch_cnt[i] += (double)ch_spd[i] * 100.0 * dt;
     }
     float w[4];
     for (int i = 0; i < 4; i++) w[i] = ch_spd[WCH[i]] * (float)WSG[i] * 100.0f * MM_PER_COUNT;

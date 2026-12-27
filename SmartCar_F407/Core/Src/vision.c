@@ -19,6 +19,7 @@ static vision_tt_t   s_tt;   static vision_tt_status_t s_tt_state;
 static vision_ring_t s_ring; static bool s_ring_valid;
 static int      s_obs;  static uint32_t s_obs_t;
 static uint32_t s_last_rx;
+static bool s_idle_hb;
 
 void vision_init(void) { vision_clear(); s_len = 0; s_discard_line = false; s_last_rx = 0; }
 
@@ -36,6 +37,26 @@ void vision_set_mode(vision_mode_t m)
     char b[16];
     int n = snprintf(b, sizeof b, "$MODE,%d\n", (int)m);
     port_uart_write(PORT_UART_VISION, (const uint8_t *)b, (uint16_t)n);
+}
+
+bool vision_ping(void)
+{
+    static const uint8_t msg[] = "$PING\n";
+    vision_set_mode(VMODE_IDLE);
+    s_idle_hb = false;
+    port_uart_write(PORT_UART_VISION, msg, sizeof msg-1);
+    uint32_t t = sys_now();
+    while (!s_idle_hb && !sys_aborted() && sys_now()-t < 1200) sys_poll();
+    LOG("camera: %s", s_idle_hb ? "OpenMV heartbeat OK" : "no idle heartbeat");
+    return s_idle_hb && !sys_aborted();
+}
+
+void vision_target(unsigned color)
+{
+    if (color > 6) return;
+    char b[] = "$TARGET,0\n";
+    b[8] = (char)('0' + color);
+    port_uart_write(PORT_UART_VISION, (const uint8_t *)b, sizeof b - 1);
 }
 
 static int hexv(char c)
@@ -72,6 +93,8 @@ static void handle_line(char *line)
     if (line[0] != '$') return;
     /* 转盘坏包不能让上一包成功数据继续被拿来抓取。 */
     if (is_tt_line(line)) s_tt_state = VTT_BAD_FRAME;
+    if (!strncmp(line, "$RING", 5)) s_ring_valid = false;
+    if (!strncmp(line, "$QR", 3)) s_qr_valid = false;
     char *star = strchr(line, '*');
     if (star) {                                   /* 有校验就校验 */
         uint8_t x = 0;
@@ -85,7 +108,10 @@ static void handle_line(char *line)
     uint32_t now = sys_now();
     s_last_rx = now;
 
-    if (strcmp(f[0], "QR") == 0 && n >= 2) {
+    if (!strcmp(f[0],"HB") && n == 3 && !strcmp(f[1],"0") && *f[2] &&
+        strspn(f[2],"0123456789") == strlen(f[2])) {
+        s_idle_hb = true;
+    } else if (strcmp(f[0], "QR") == 0 && n == 2 && *f[1] && strlen(f[1]) < sizeof s_qr) {
         strncpy(s_qr, f[1], sizeof s_qr - 1);
         s_qr[sizeof s_qr - 1] = 0;
         s_qr_t = now; s_qr_valid = true;
@@ -96,13 +122,17 @@ static void handle_line(char *line)
         if (!parse_offset(f[3], &t.dx) || !parse_offset(f[4], &t.dy)) return;
         s_tt = t;
         s_tt_state = VTT_FRESH;
-    } else if (strcmp(f[0], "RING") == 0 && n >= 4) {
-        s_ring.found = atoi(f[1]) != 0;
-        s_ring.dx = (float)atof(f[2]);
-        s_ring.dy = (float)atof(f[3]);
-        s_ring.has_dth = (n >= 5);
-        s_ring.dth_deg = s_ring.has_dth ? (float)atof(f[4]) : 0.0f;
-        s_ring.stamp = now; s_ring_valid = true;
+    } else if (strcmp(f[0], "RING") == 0) {
+        if (n < 4 || n > 6 || (f[1][0] != '0' && f[1][0] != '1') || f[1][1]) return;
+        vision_ring_t r = { .found = f[1][0] == '1', .has_dth = n >= 5, .stamp = now };
+        if (!parse_offset(f[2], &r.dx) || !parse_offset(f[3], &r.dy) ||
+            (n >= 5 && !parse_offset(f[4], &r.dth_deg))) return;
+        if (n == 6) {
+            if (f[5][0] < '0' || f[5][0] > '6' || f[5][1]) return;
+            r.number = f[5][0] - '0';
+        }
+        s_ring = r;
+        s_ring_valid = true;
     } else if (strcmp(f[0], "OBS") == 0 && n >= 2) {
         s_obs = atoi(f[1]); s_obs_t = now;
     }
@@ -117,6 +147,8 @@ void vision_poll(void)
             s_line[s_len] = 0;
             if (!s_discard_line && s_len > 0) handle_line(s_line);
             else if (s_discard_line && is_tt_line(s_line)) s_tt_state = VTT_BAD_FRAME;
+            else if (s_discard_line && !strncmp(s_line, "$RING", 5)) s_ring_valid = false;
+            else if (s_discard_line && !strncmp(s_line, "$QR", 3)) s_qr_valid = false;
             s_len = 0;
             s_discard_line = false;
         } else if (s_discard_line) {

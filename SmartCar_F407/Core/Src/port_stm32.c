@@ -25,13 +25,15 @@ typedef struct {
     uint8_t buf[RB_SIZE];
 } ringbuf_t;
 static ringbuf_t s_rb[PORT_UART_COUNT];
+static volatile bool s_log_rx_fault;
 
 static UART_HandleTypeDef *const UART_OF[PORT_UART_COUNT] = { &huart1, &huart2, &huart6, &huart3 };
 
 static void rb_put(ringbuf_t *r, uint8_t c)
 {
     uint16_t n = (uint16_t)((r->head + 1) % RB_SIZE);
-    if (n != r->tail) { r->buf[r->head] = c; r->head = n; }   /* 满了就丢弃 */
+    if (n != r->tail) { r->buf[r->head] = c; r->head = n; }
+    else if (r == &s_rb[PORT_UART_LOG]) s_log_rx_fault = true;
 }
 
 /* 中断里直接读寄存器，比 HAL 的接收中断更简单可靠 */
@@ -39,6 +41,7 @@ static void uart_irq(port_uart_t ch)
 {
     USART_TypeDef *u = UART_OF[ch]->Instance;
     uint32_t sr = u->SR;
+    if (ch == PORT_UART_LOG && (sr & (USART_SR_ORE | USART_SR_FE | USART_SR_NE))) s_log_rx_fault = true;
     if (sr & (USART_SR_RXNE | USART_SR_ORE | USART_SR_FE | USART_SR_NE)) {
         uint8_t c = (uint8_t)u->DR;            /* 读 DR 同时清除 RXNE 和错误标志 */
         if (sr & USART_SR_RXNE) rb_put(&s_rb[ch], c);
@@ -209,6 +212,16 @@ void port_uart_write(port_uart_t ch, const uint8_t *data, uint16_t len)
 {
     if (ch >= PORT_UART_COUNT || len == 0) return;
     HAL_UART_Transmit(UART_OF[ch], (uint8_t *)data, len, 20 + len / 8);
+}
+
+bool port_uart_rx_fault(void)
+{
+    uint32_t mask = __get_PRIMASK();
+    __disable_irq();
+    bool fault = s_log_rx_fault;
+    s_log_rx_fault = false;
+    __set_PRIMASK(mask);
+    return fault;
 }
 
 int port_uart_read_byte(port_uart_t ch, uint8_t *out)

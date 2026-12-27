@@ -1,0 +1,694 @@
+/* Unified F407. Only the drive windows feed wheel commands. The arm runs
+ * synchronously, after a zero command AND a stationary encoder window. */
+#include "integrated.h"
+#if SERVO_TEST_MODE
+#include "arm.h"
+#include "chassis.h"
+#include "display.h"
+#include "field.h"
+#include "motor_drv.h"
+#include "nav.h"
+#include "obstacle.h"
+#include "port.h"
+#include "stations.h"
+#include "sys.h"
+#include "task_code.h"
+#include "vision.h"
+#include <stdlib.h>
+#include <string.h>
+
+typedef enum { SITE_TT, SITE_ROUGH, SITE_STASH, SITE_STACK, SITE_COUNT } site_id_t;
+typedef struct { arm_cycle_pose_t low, above; } station_t;
+static station_t sites[SITE_COUNT] = SMARTCAR_STATIONS;
+static const char *const names[] = { "tt", "rough", "stash", "stack" };
+static bool drive, race, timed_match, sensors;
+static unsigned completed;
+static const char *stage = "idle";
+static const char *result = "idle";
+static uint32_t errors, elapsed;
+static bool expired;
+static uint32_t drive_ms, align_ms, arm_ms;
+static unsigned trips;
+static int primed_color;
+static bool prepare_ring, primed_ring;
+static void camera_mode(bool tt, int wanted);
+
+static void phase(const char *s)
+{
+    stage = s;
+    display_set_status(s);
+    LOG("car: %s legs=%u", s, completed);
+}
+
+void integrated_tick(float dt)
+{
+    if (sys_aborted()) return;
+    if (timed_match && sys_match_elapsed() >= MATCH_TIME_LIMIT_MS) {
+        expired = true;
+        sys_set_abort(true);
+        return;
+    }
+    if (!drive) return;
+    if (race && sensors) obs_update();
+    nav_update();
+    if (sys_aborted()) return;
+    chassis_update(dt);
+    if (motor_drv_error_count() != errors) {
+        sys_set_abort(true);
+        LOG("drive: I2C error");
+    }
+}
+
+static bool stopped(void)
+{
+    int32_t prev[4], cnt[4];
+    nav_cancel();
+    chassis_stop_now();
+    drive = false;
+    if (sys_aborted() || motor_drv_error_count() != errors || motor_drv_read_counts(prev))
+        return false;
+    /* Let the camera sample while confirming the wheels have stopped.
+     * Any encoder change invalidates all samples from that window. */
+    if (prepare_ring) {
+        prepare_ring = false;
+        camera_mode(false,0);
+        primed_ring = true;
+    }
+    uint32_t t = sys_now(), last = t, anchor_ms = t;
+    int32_t anchor[4], delta[4] = {0};
+    int side[4] = {0};
+    uint32_t changed[4] = {t,t,t,t};
+    memcpy(anchor, prev, sizeof anchor);
+    while (!sys_aborted() && sys_now() - t < 1000) {
+        sys_wait_ms(40);
+        if (sys_aborted() || motor_drv_read_counts(cnt)) return false;
+        if (memcmp(cnt, prev, sizeof cnt)) {
+            last = sys_now();
+            if (primed_ring) camera_mode(false,0);
+        }
+        else if (sys_now() - last >= 120) return true;
+        /* A one-count oscillation can prevent exact silence forever.
+         * Bound the entire window per motor, not each sample independently.
+         * Each wheel must return to its anchor or be independently quiet. */
+        bool reset = false, settled = true;
+        for (int i=0; i<4; ++i) {
+            delta[i] = (int32_t)((uint32_t)cnt[i] - (uint32_t)prev[i]);
+            int32_t d = (int32_t)((uint32_t)cnt[i] - (uint32_t)anchor[i]);
+            if (delta[i]) changed[i] = sys_now();
+            if (d && sys_now() - changed[i] < 120) settled = false;
+            if (d < -1 || d > 1 || (d && side[i] && d != side[i])) reset = true;
+            if (d) side[i] = d;
+        }
+        if (reset) {
+            memcpy(anchor, cnt, sizeof anchor);
+            memset(side, 0, sizeof side);
+            anchor_ms = sys_now();
+        } else if (sys_now() - anchor_ms >= 320 && settled) {
+            LOG("drive: parked, encoder jitter <=1");
+            return true;
+        }
+        memcpy(prev, cnt, sizeof cnt);
+    }
+    LOG("drive: stop not confirmed, last delta M1..4=%ld,%ld,%ld,%ld",
+        (long)delta[0],(long)delta[1],(long)delta[2],(long)delta[3]);
+    return false;
+}
+
+static bool begin_drive(void)
+{
+    if (sys_aborted() || !motor_drv_ok() || motor_drv_error_count() != errors) return false;
+    drive = true;
+    sys_wait_ms(race ? CTRL_PERIOD_MS + 1 : 45); /* refresh odometry before defining a relative target */
+    return !sys_aborted();
+}
+
+static bool go(pose_t p, bool lane)
+{
+    uint32_t start_ms = sys_now();
+    if (!begin_drive()) return false;
+    nav_result_t rc = lane ? nav_route_to(p) : nav_goto_precise(p, race ? 400 : 110, 2, 1);
+    bool parked = stopped();
+    drive_ms += sys_now() - start_ms;
+    ++trips;
+    if (race) LOG("drive: %d,%d lane=%d ms=%lu", (int)p.x,(int)p.y,lane,(unsigned long)(sys_now()-start_ms));
+    if (rc != NAV_OK) LOG("nav: failed rc=%d", rc);
+    return parked && rc == NAV_OK;
+}
+
+/* GroundButtons_F407 convention: fwd/back/left/right/ccw/cw. */
+static bool timed(unsigned dir, unsigned speed, unsigned ms)
+{
+    static const int d[6][3] = {{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
+    if (!begin_drive()) return false;
+    unsigned v = 0;
+    uint32_t t = sys_now(), last = t - 80;
+    while (!sys_aborted() && sys_now() - t < ms) {
+        if (v < speed && sys_now() - last >= 80) {
+            ++v;
+            last = sys_now();
+            chassis_ground((int)v*d[dir][0], (int)v*d[dir][1], (int)v*d[dir][2]);
+        }
+        sys_poll();
+    }
+    return stopped();
+}
+
+static bool arm_result_ok(arm_cycle_result_t rc)
+{
+    if (rc != ARM_CYCLE_OK) LOG("car: arm rc=%d at %s", rc, arm_cycle_last_stage());
+    return rc == ARM_CYCLE_OK && !sys_aborted();
+}
+
+static bool home(void)
+{
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    return arm_result_ok(arm_cycle_demo_home(&h));
+}
+
+static bool transfer(const arm_cycle_plan_t *p)
+{
+    if (drive || sys_aborted() || !arm_result_ok(arm_cycle_demo_run(p))) return false;
+    ++completed;
+    return true;
+}
+
+static bool recorded(const arm_cycle_pose_t *p)
+{
+    for (int i = 0; i < ARM_CYCLE_AXES; ++i)
+        if (p->raw[i] < 0 || p->raw[i] > (i == 3 ? 1023 : 4095)) return false;
+    return p->raw[3] != 0;
+}
+
+static bool station_ok(int k)
+{
+    station_t *s = &sites[k];
+    return recorded(&s->low) && recorded(&s->above) &&
+        abs(s->low.raw[0] - s->above.raw[0]) <= ARM_CYCLE_PICK_VIA_YAW_MAX &&
+        (s->low.raw[1] != s->above.raw[1] || s->low.raw[2] != s->above.raw[2]);
+}
+
+static bool report(void)
+{
+    bool all = true;
+    for (int k = 0; k < SITE_COUNT; ++k) {
+        const int *a = sites[k].low.raw, *b = sites[k].above.raw;
+        bool ok = station_ok(k);
+        all &= ok;
+        LOG("site %s %s low=%d,%d,%d,%d above=%d,%d,%d,%d", names[k],
+            ok ? "set" : "missing/invalid", a[0],a[1],a[2],a[3], b[0],b[1],b[2],b[3]);
+    }
+    return all;
+}
+
+static void teach(const char *site, const char *level)
+{
+    for (int k = 0; k < SITE_COUNT; ++k) {
+        if (strcmp(site, names[k])) continue;
+        arm_cycle_pose_t *dest = !strcmp(level,"above") ? &sites[k].above :
+                                 !strcmp(level,"low") ? &sites[k].low : NULL;
+        if (!dest) break;
+        if (arm_sample_station(dest)) {
+            LOG("teach %s %s saved in RAM only; copy rcheck to stations.h before reboot",site,level);
+            report();
+        }
+        return;
+    }
+    LOG("usage: teach tt|rough|stash|stack low|above");
+}
+
+/* Station work is done with the taught 1/2/3/5 pose. ID4 still uses the
+ * calibrated gripper controller. No XYZ IK or guessed wrist angles here. */
+static bool station_plan(int k, unsigned box, bool unload, arm_cycle_plan_t *p)
+{
+    if (!station_ok(k) || !arm_cycle_configured_box_plan(box, unload, p)) return false;
+    const station_t *s = &sites[k];
+    p->field_motion = true;
+    p->reject_empty = true;
+    if (unload) {
+        p->place = s->low;
+        p->place_above = s->above;
+        p->use_place_retract_via = false;
+    } else {
+        p->pick = s->low;
+        p->pick_above = s->above;
+        p->use_pick_retract_via = false;
+        /* Lift shoulder/elbow to this station's measured clearance first.
+         * Then set the taught pitch, fold and turn. */
+        p->box_lift = s->above;
+        p->box_lift.raw[0] = s->low.raw[0];
+    }
+    return true;
+}
+
+/* Stay folded on the last working heading during a course. No intermediate
+ * home extension between stations. The reverse-route engine holds this
+ * folded shape during every yaw change, including the first and last. */
+static arm_cycle_pose_t travel;
+
+static bool connect_poses(arm_cycle_pose_t from, arm_cycle_pose_t to)
+{
+    arm_cycle_plan_t path = arm_calibrated_home_plan();
+    path.calibrated_home = false;
+    path.field_motion = race;
+    path.use_pick_retract_via = path.use_place_retract_via = false;
+    path.pick = path.pick_above = to;
+    path.place = path.place_above = from;
+    return !drive && !sys_aborted() && arm_result_ok(arm_cycle_demo_home(&path));
+}
+
+static bool fold_from(arm_cycle_pose_t above)
+{
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    travel = above;
+    for (int i=1; i<ARM_CYCLE_AXES; ++i) travel.raw[i] = h.transfer_joint[i-1];
+    return connect_poses(above, travel);
+}
+
+static bool finish_parked(void)
+{
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    return connect_poses(travel, h.pick_above);
+}
+
+static bool ground_route(unsigned box, bool full)
+{
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    if (!fold_from(h.pick_above)) return false;
+    phase("forward A");
+    if (!timed(0, 24, 3000)) return false;
+    phase("parked: box round trip");
+    if (!finish_parked()) return false;
+    for (int i = 0; i < 2; ++i) {
+        arm_cycle_plan_t p;
+        if (!arm_cycle_configured_box_plan(box, i != 0, &p) || !transfer(&p)) return false;
+    }
+    if (!home() || !fold_from(h.pick_above)) return false;
+    phase("forward B");
+    if (!timed(0, 24, 3000)) return false;
+    if (full) {
+        for (int i = 0; i < 8; ++i) {
+            phase("track CCW");
+            if (!timed(4, 18, 2400)) return false;
+            if (i < 7 && !timed(0, 24, 6000)) return false;
+        }
+    }
+    return finish_parked();
+}
+
+/* Require two separate, consistent frames. After each correction flush the
+ * RX queue and reacquire; a missing/wrong target can never authorize a pick. */
+static void camera_mode(bool tt, int wanted)
+{
+    vision_set_mode(VMODE_IDLE); /* reset the OpenMV tracking window */
+    vision_target(tt ? (unsigned)wanted : 0);
+    vision_set_mode(tt ? VMODE_TURNTABLE : VMODE_RING);
+}
+
+static bool align_target(bool tt, int wanted, bool verify_only)
+{
+    /* Rechecking the same color: discard RX and wait for two new frames
+       without resetting the camera's stable_count a second time. */
+    if (verify_only || (tt && primed_color == wanted)) vision_set_mode(VMODE_TURNTABLE);
+    else if (tt || !primed_ring) camera_mode(tt, wanted);
+    primed_ring = false;
+    primed_color = 0;
+    const uint32_t limit = verify_only ? 1500 : tt ? TURNTABLE_WAIT_MAX_MS : 3500;
+    uint32_t t = sys_now(), last = 0;
+    unsigned corrections = 0;
+    bool prev = false;
+    float px = 0, py = 0;
+    while (!sys_aborted() && sys_now() - t < limit) {
+        sys_poll();
+        if (sys_aborted()) break;
+        float dx, dy;
+        uint32_t stamp;
+        if (tt) {
+            vision_tt_t v;
+            if (!vision_get_tt(&v, TURNTABLE_VISION_AGE_MS) || !v.stable || v.color != wanted) {
+                prev = false;
+                continue;
+            }
+            dx = v.dx; dy = v.dy; stamp = v.stamp;
+        } else {
+            vision_ring_t v;
+            if (!vision_get_ring(&v, 300) || !v.found || v.number != wanted) {
+                prev = false;
+                continue;
+            }
+            dx = v.dx; dy = v.dy; stamp = v.stamp;
+        }
+        if (prev && stamp == last) continue;
+        bool consistent = prev && stamp - last <= 300 && hypotf(dx-px, dy-py) <= 4;
+        px = dx; py = dy; last = stamp; prev = true;
+        if (!consistent) continue;
+        float dist = hypotf(dx,dy);
+        if (dist <= 5) return true;
+        if (verify_only || dist > TURNTABLE_VISION_MAX_OFFSET_MM || corrections >= 4) break;
+        float gain = dist > 25 ? 25/dist : 1;
+        pose_t pose = chassis_pose();
+        point_t q = robot_to_field(pose, dx * gain, dy * gain);
+        pose_t next = { q.x, q.y, pose.th };
+        if (race && !field_pose_on_lane(next)) break;
+        LOG("align: %s %d dx=%d dy=%d", tt ? "tt" : "ring", wanted, (int)dx, (int)dy);
+        if (!go(next, false)) return false;
+        ++corrections;
+        prev = false;
+        camera_mode(tt, wanted);
+    }
+    LOG("align: %s %d not confirmed after %u corrections", tt ? "tt" : "ring", wanted, corrections);
+    return false;
+}
+
+static bool qr(task_t *task)
+{
+    char line[24];
+    const char *err = NULL;
+    vision_set_mode(VMODE_QR);
+    uint32_t t = sys_now();
+    while (!sys_aborted() && sys_now() - t < 5000) {
+        sys_poll();
+        if (vision_get_qr(line, sizeof line, 500) && task_parse(line, task, &err)) {
+            LOG("task: %s", task->text);
+            display_set_task(task->text);
+            return !sys_aborted();
+        }
+    }
+    LOG("QR: %s", err ? err : "no valid task");
+    return false;
+}
+
+static bool camera_test(const char *mode)
+{
+    if (!strcmp(mode,"ping")) return vision_ping();
+    if (!strcmp(mode,"qr")) { task_t task; return qr(&task); }
+    bool tt = !strcmp(mode,"tt");
+    if (!tt && strcmp(mode,"ring")) return false;
+    camera_mode(tt, 0);
+    uint32_t t = sys_now(), last = 0;
+    unsigned frames = 0;
+    while (!sys_aborted() && sys_now() - t < 3000) {
+        sys_poll();
+        vision_tt_t v;
+        vision_ring_t r;
+        if (tt && vision_get_tt(&v,300) && v.stamp != last) {
+            last = v.stamp;
+            LOG("TT color=%d stable=%d x=%d y=%d",v.color,v.stable,
+                (int)clampf(v.dx,-9999,9999),(int)clampf(v.dy,-9999,9999));
+            ++frames;
+        } else if (!tt && vision_get_ring(&r,300) && r.stamp != last) {
+            last = r.stamp;
+            LOG("RING found=%d number=%d x=%d y=%d",r.found,r.number,
+                (int)clampf(r.dx,-9999,9999),(int)clampf(r.dy,-9999,9999));
+            ++frames;
+        }
+    }
+    LOG("camera: frames=%u",frames);
+    return frames && !sys_aborted();
+}
+
+static bool operate(int k, bool unload, unsigned box, int target, int next_color)
+{
+    arm_cycle_plan_t p;
+    if (!station_plan(k, box, unload, &p)) return false;
+    LOG("car: %s %s box=%u target=%d", names[k], unload ? "from" : "to", box, target);
+    uint32_t start_ms = sys_now(), drive_before = drive_ms;
+    if (!align_target(k == SITE_TT, target, false)) return false;
+    align_ms += sys_now()-start_ms-(drive_ms-drive_before);
+    start_ms = sys_now();
+    if (!connect_poses(travel,p.pick_above)) return false;
+    /* The turntable may have restarted during arm approach. */
+    arm_ms += sys_now()-start_ms;
+    start_ms = sys_now();
+    if (k == SITE_TT && !align_target(true, target, true)) return false;
+    align_ms += sys_now()-start_ms;
+    start_ms = sys_now();
+    /* The fixed camera can look for the next distinct color during the
+       previous arm stroke. Never use a cached sample to authorize a pick. */
+    if (next_color) {
+        camera_mode(true,next_color);
+        primed_color = next_color;
+    } else vision_set_mode(VMODE_IDLE);
+    if (!transfer(&p) || !fold_from(p.place_above)) return false;
+    arm_ms += sys_now()-start_ms;
+    return true;
+}
+
+static bool ready_plans(void)
+{
+    if (!report()) return false;
+    for (int site = 0; site < SITE_COUNT; ++site) {
+        for (unsigned box = 1; box <= 3; ++box) {
+            for (int unload = 0; unload < 2; ++unload) {
+                if ((site == SITE_TT && unload) || (site >= SITE_STASH && !unload)) continue;
+                arm_cycle_plan_t p;
+                if (!station_plan(site,box,unload,&p) || !arm_check_plan(&p)) {
+                    LOG("race: invalid station/servo limits %s box %u",names[site],box);
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+static bool dock(pose_t start)
+{
+    if (!go(start,true) || !begin_drive()) return false;
+    /* 296 mm wide chassis in a 300 mm bay: route tolerances alone
+       cannot establish that all four corners are inside. */
+    nav_result_t rc = nav_goto_precise(start,80,1,0.3f);
+    return stopped() && rc == NAV_OK && finish_parked();
+}
+
+static bool course(int zone)
+{
+    task_t task;
+    pose_t start = field_start_pose(zone);
+    chassis_set_pose(start);
+    phase("QR");
+    if (!go(field_qr_pose(),true) || !qr(&task)) return false;
+    vision_set_mode(VMODE_IDLE);
+    /* Keep the QR order, but make the last and first slots neighbours.
+     * Across a pass boundary this cuts the empty return from 3126 to
+     * 475 ticks, without crossing the yaw encoder seam. */
+    static const unsigned slot[] = {1,3,2};
+    uint32_t placement_ms[3] = {0};
+    int grabs = 0, places = 0;
+    for (int b = 0; b < 2; ++b) {
+        for (int pass = 0; pass < 4; ++pass) {
+            bool unload = pass == 1 || pass == 3;
+            int site = pass == 0 ? SITE_TT : pass < 3 ? SITE_ROUGH : b == 0 ? SITE_STASH : SITE_STACK;
+            LOG("race: batch=%d pass=%d",b+1,pass+1);
+            phase(names[site]);
+            for (int i = 0; i < 3; ++i) {
+                if (sys_aborted()) return false;
+                int id = pass == 0 ? task.color[b][i] :
+                         pass == 3 ? task.stash_ring[b][i] : task.rough_ring[b][i];
+                pose_t goal = pass == 0 ? field_turntable_pose() :
+                              field_place_pose(pass == 3 ? ZONE_STASH : ZONE_ROUGH,id);
+                if (timed_match) {
+                    /* Estimate from the actual destination. For the last two
+                     * adjacent rings use this run's slowest placement from
+                     * the same box plus a ramp/settle and translation budget. */
+                    uint32_t step = 15000;
+                    if (site == SITE_STACK && i && placement_ms[i]) {
+                        pose_t cur = chassis_pose();
+                        float mm = dist2d(cur.x,cur.y,goal.x,goal.y);
+                        step = placement_ms[i] + 1200u + (uint32_t)(1000*mm/310);
+                    }
+                    uint32_t back = nav_estimate_path_ms(goal,start) + MATCH_RETURN_RESERVE_MS;
+                    if (site == SITE_STACK) LOG("stack budget: elapsed=%lu back=%lu step=%lu", (unsigned long)sys_match_elapsed(),(unsigned long)back,(unsigned long)step);
+                    if (sys_match_elapsed() + back + step >= MATCH_TIME_LIMIT_MS) {
+                        expired = true;
+                        phase("time: return");
+                        if (!dock(start)) phase("time: dock failed");
+                        return false;
+                    }
+                }
+                if (!pass && !i) {
+                    camera_mode(true,id);
+                    primed_color = id;
+                }
+                prepare_ring = pass != 0;
+                if ((pass || !i) && !go(goal, i == 0 && pass != 2)) return false;
+                uint32_t started = sys_now();
+                if (!operate(site,unload,slot[i],id, !pass && i<2 ? task.color[b][i+1] : 0)) return false;
+                uint32_t took = sys_now() - started;
+                if (unload && took > placement_ms[i]) placement_ms[i] = took;
+                if (unload) places++; else grabs++;
+                display_set_counts(grabs,places);
+            }
+        }
+    }
+    phase("return");
+    return dock(start) && completed == 24;
+}
+
+static int number(const char *s, unsigned max)
+{
+    unsigned v = 0;
+    for (; *s; ++s) {
+        if (*s < '0' || *s > '9') return 0;
+        v = v*10 + (unsigned)(*s-'0');
+        if (v > max) return 0;
+    }
+    return (int)v;
+}
+
+void integrated_help(void)
+{
+    LOG("jog f|b|l|r|ccw|cw <1-30> <100-10000ms>  底盘单步");
+    LOG("link <1-3>          前行3s、停车、地面与指定盒往返、继续前行3s");
+    LOG("track <1-3>         地面工程16段路线，首段中途执行往返");
+    LOG("camera ping|qr|tt|ring   只查视觉。align tt <颜色1-6> 或 align ring <环号1-3> 会移动车身");
+    LOG("teach tt|rough|stash|stack low|above  只读示教，断电丢失；rcheck 查看");
+    LOG("station <工位> take|put <盒1-3> <颜色或环号>  停车点对准并单次转运");
+    LOG("rehearse <1|2>      实车全程联调，两批24次转运后返程，不按3分钟提前返程");
+    LOG("race <1|2>          从启停区扫码执行两批比赛。rstatus 查看上次联动");
+}
+
+const char *integrated_result(unsigned *completed_legs)
+{
+    if (completed_legs) *completed_legs = completed;
+    return result;
+}
+
+static void status(void)
+{
+    LOG("car: result=%s stage=%s completed=%u elapsed=%lu ms",result,stage,completed,(unsigned long)elapsed);
+}
+
+bool integrated_command(int n, char **a)
+{
+    const char *cmd = a[0];
+    if (!strcmp(cmd,"rstatus")) { status(); return true; }
+    if (!strcmp(cmd,"rcheck")) { report(); return true; }
+    if (!strcmp(cmd,"teach")) {
+        if (n != 3) integrated_help();
+        else if (!port_key_down(PORT_KEY_AUX)) {
+            sys_set_abort(false);
+            teach(a[1],a[2]);
+        }
+        return true;
+    }
+    enum { JOG, LINK, TRACK, CAMERA, ALIGN, STATION, RACE, REHEARSE, COUNT };
+    static const char *const commands[] = {"jog","link","track","camera","align","station","race","rehearse"};
+    int op = 0;
+    while (op < COUNT && strcmp(cmd,commands[op])) ++op;
+    if (op == COUNT) return false;
+    const bool course_cmd = op == RACE || op == REHEARSE;
+    int dir = 0, speed = 0, ms = 0, box = 0, zone = 0, target = 0, k = 0;
+    bool valid = false, tt = false, unload = false;
+    if (op == JOG && n == 4) {
+        static const char *const dirs[] = {"f","b","l","r","ccw","cw"};
+        while (dir < 6 && strcmp(a[1],dirs[dir])) ++dir;
+        speed = number(a[2],MOTOR_SPEED_LIMIT);
+        ms = number(a[3],10000);
+        valid = dir < 6 && speed && ms >= 100;
+    } else if ((op == LINK || op == TRACK) && n == 2) {
+        box = number(a[1],3);
+        valid = box != 0;
+    } else if (op == CAMERA && n == 2) valid = true;
+    else if (op == ALIGN && n == 3) {
+        tt = !strcmp(a[1],"tt");
+        target = number(a[2],tt ? 6 : 3);
+        valid = (tt || !strcmp(a[1],"ring")) && target;
+    } else if (op == STATION && n == 5) {
+        while (k < SITE_COUNT && strcmp(names[k],a[1])) ++k;
+        unload = !strcmp(a[2],"put");
+        box = number(a[3],3);
+        target = number(a[4], k == SITE_TT ? 6 : 3);
+        valid = k < SITE_COUNT && (unload || !strcmp(a[2],"take")) &&
+                (k != SITE_TT || !unload) && (k < SITE_STASH || unload) && box && target;
+    } else if (course_cmd && n == 2) {
+        zone = number(a[1],2);
+        valid = zone != 0;
+    }
+    if (!valid) { integrated_help(); return true; }
+    if (port_key_down(PORT_KEY_AUX)) { LOG("KEY2 held"); return true; }
+    sys_set_abort(false);
+    uint32_t t = sys_now();
+    bool ok = false;
+    primed_color = 0;
+    prepare_ring = primed_ring = false;
+    drive_ms = align_ms = arm_ms = trips = 0;
+    completed = 0;
+    errors = motor_drv_error_count();
+    expired = false;
+    if (course_cmd) {
+        timed_match = op == RACE;
+        sys_match_start();  /* Include device checks and the initial fold. */
+    }
+    phase("preflight");
+    if (op == CAMERA) {
+        phase("camera");
+        ok = camera_test(a[1]);
+        goto done;
+    }
+    if (course_cmd && !ready_plans()) goto done;
+    if (course_cmd || op == STATION || op == ALIGN) {
+        phase("camera link");
+        if (!vision_ping()) goto done;
+    }
+    if (op == STATION) {
+        arm_cycle_plan_t p;
+        if (!station_plan(k,box,unload,&p) || !arm_check_plan(&p)) {
+            LOG("station: check teach data and servo limits");
+            goto done;
+        }
+    }
+    if (sys_aborted() || motor_drv_init() != 0 || sys_aborted()) goto done;
+    errors = motor_drv_error_count();
+    nav_cancel();
+    chassis_init();
+    if (!stopped()) goto done;
+    if (course_cmd) {
+        field_init();
+        imu_init();
+        if (sys_aborted()) goto done;
+        obs_init();
+        sensors = obs_enabled();
+        obs_reset();
+        if (sys_aborted()) goto done;
+        race = true;
+        imu_track_bias(false);
+    }
+    if (op != JOG && op != ALIGN) {
+        phase("home");
+        if (!home()) goto done;
+    }
+    if (course_cmd || op == STATION) {
+        arm_cycle_plan_t h = arm_calibrated_home_plan();
+        if (!fold_from(h.pick_above)) goto done;
+    }
+    phase(commands[op]);
+    if (op == JOG) ok = timed(dir,speed,ms);
+    else if (op == LINK || op == TRACK) ok = ground_route(box,op == TRACK);
+    else if (op == ALIGN) ok = align_target(tt,target,false);
+    else if (op == STATION) ok = operate(k,unload,box,target,0) && finish_parked();
+    else if (course_cmd) ok = course(zone);
+done:
+    if (op != CAMERA) {
+        nav_cancel();
+        chassis_stop_now();
+    }
+    drive = false;
+    if (race) imu_track_bias(true);
+    if (course_cmd) sys_match_end();
+    race = timed_match = false;
+    vision_set_mode(VMODE_IDLE);
+    vision_target(0);
+    elapsed = sys_now() - t;
+    if (op == RACE && elapsed >= MATCH_TIME_LIMIT_MS) expired = true;
+    if (op != CAMERA && motor_drv_error_count() != errors) {
+        LOG("car: driver I/O error, verify motor board");
+        ok = false;
+    }
+    result = expired ? "time" : sys_aborted() ? "stopped" : ok ? "ok" : "failed";
+    if (course_cmd) LOG("split ms: arm=%lu align=%lu drive=%lu trips=%u total=%lu",
+        (unsigned long)arm_ms,(unsigned long)align_ms,(unsigned long)drive_ms,trips,(unsigned long)elapsed);
+    display_set_status(result);
+    status();
+    return true;
+}
+#endif

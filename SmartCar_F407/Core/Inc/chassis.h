@@ -19,6 +19,7 @@
 enum { WHEEL_FL = 0, WHEEL_FR, WHEEL_RL, WHEEL_RR };
 
 void   chassis_init(void);
+void   chassis_ground(int forward, int left, int ccw); /* 脉冲/10ms；三个值全零时退出定时行驶 */
 void   chassis_update(float dt_s);                        /* 由 sys_poll 每 20ms 调用 */
 
 void   chassis_set_velocity(float vx, float vy, float w); /* 目标速度（车体坐标，mm/s，rad/s），内部限加速度 */

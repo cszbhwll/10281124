@@ -77,6 +77,14 @@ int   sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n);
 void  sim_uart_tx(int ch, const uint8_t *d, uint16_t n);
 int   sim_uart_rx(int ch, uint8_t *out);
 void  sim_console_feed(const char *s);
+/* Integrated control tests. Only active for explicitly selected scenarios. */
+enum { CAM_NORMAL, CAM_COURSE, CAM_OFFSET, CAM_WRONG, CAM_FROZEN };
+void sim_encoder_noise(int mode);
+void sim_tt_delay(unsigned frames);
+void sim_car_fixture(int camera, bool stall, unsigned stop_ms);
+bool sim_car_quiet(void);
+bool sim_car_overlap(void);
+unsigned sim_car_starts(void);
 void  sim_vision_feed(const char *wire);  /* 测试：将相机报文输入模拟串口 */
 void  sim_keys_reset(void);
 void  sim_key_down_between(int key, uint32_t first_ms, uint32_t last_ms);

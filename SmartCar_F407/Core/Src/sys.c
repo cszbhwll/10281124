@@ -2,6 +2,7 @@
  * sys.c —— 主循环调度、按键消抖、比赛计时、日志
  */
 #include "sys.h"
+#include "integrated.h"
 #include "port.h"
 #include "robot_config.h"
 #include "chassis.h"
@@ -71,7 +72,7 @@ void sys_poll(void)
         nav_update();                             /* 走位控制器：算出这个周期的目标速度 */
         chassis_update((float)dt / 1000.0f);      /* 底盘：读编码器、下发轮速 */
 #else
-        (void)dt;
+        integrated_tick((float)dt / 1000.0f);
 #endif
     }
 
@@ -121,15 +122,14 @@ void sys_key_resync(int key)
 }
 
 void sys_match_start(void) { s_match_t0 = port_millis(); s_match_on = true; }
+void sys_match_end(void) { s_match_on = false; }
 uint32_t sys_match_elapsed(void) { return s_match_on ? (uint32_t)(port_millis() - s_match_t0) : 0; }
 bool sys_match_running(void) { return s_match_on; }
 
 void sys_set_abort(bool abort)
 {
     s_abort = abort;
-#if !SERVO_TEST_MODE
     if (abort) { nav_cancel(); chassis_stop_now(); }
-#endif
 }
 bool sys_aborted(void) { return s_abort; }
 

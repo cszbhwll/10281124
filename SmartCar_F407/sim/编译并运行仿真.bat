@@ -8,6 +8,8 @@ rem  带参数 batch 运行（批量测试.bat 就是这样调用的）：编译后跑批量测试
 rem ============================================================
 set "MODE=%~1"
 set "ARM_MODE=0"
+if /i "%MODE%"=="integrated" set "ARM_MODE=1"
+if /i "%MODE%"=="arm-buttons" set "ARM_MODE=1"
 if /i "%MODE%"=="arm-start" set "ARM_MODE=1"
 if /i "%MODE%"=="arm-sequence" set "ARM_MODE=1"
 
@@ -16,7 +18,7 @@ if exist "C:\w64devkit\bin\gcc.exe" set "PATH=C:\w64devkit\bin;%PATH%"
 where gcc >nul 2>nul
 if errorlevel 1 goto no_gcc
 
-set SRC=..\Core\Src\imu_mpu6050.c ..\Core\Src\sys.c ..\Core\Src\field.c ..\Core\Src\motor_drv.c ..\Core\Src\chassis.c ..\Core\Src\nav.c ..\Core\Src\bus_servo.c ..\Core\Src\arm.c ..\Core\Src\vision.c ..\Core\Src\display.c ..\Core\Src\task_code.c ..\Core\Src\mission.c ..\Core\Src\console.c ..\Core\Src\obstacle.c ..\Core\Src\tof_vl53l0x.c world.c port_sim.c sim_main.c
+set SRC=..\Core\Src\imu_mpu6050.c ..\Core\Src\sys.c ..\Core\Src\field.c ..\Core\Src\motor_drv.c ..\Core\Src\chassis.c ..\Core\Src\nav.c ..\Core\Src\bus_servo.c ..\Core\Src\arm.c ..\Core\Src\vision.c ..\Core\Src\display.c ..\Core\Src\task_code.c ..\Core\Src\mission.c ..\Core\Src\integrated.c ..\Core\Src\console.c ..\Core\Src\obstacle.c ..\Core\Src\tof_vl53l0x.c world.c port_sim.c sim_main.c
 echo 正在编译（用的是 ..\Core\Src 里的最新代码）……
 if not exist build mkdir build
 if "%ARM_MODE%"=="1" goto compile

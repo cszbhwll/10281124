@@ -24,6 +24,7 @@ void     sys_key_resync(int key);       /* 清除积压事件，以当前物理�
 
 /* 比赛计时：开始后经过的毫秒数 */
 void     sys_match_start(void);
+void     sys_match_end(void);
 uint32_t sys_match_elapsed(void);
 bool     sys_match_running(void);
 

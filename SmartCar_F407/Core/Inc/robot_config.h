@@ -11,6 +11,11 @@
 #ifndef ROBOT_CONFIG_H
 #define ROBOT_CONFIG_H
 
+/* 兼容旧构建选项。1 = 实车五轴+底盘+视觉，0 = 旧四轴比赛模型（仅供对照）。 */
+#ifndef SERVO_TEST_MODE
+#define SERVO_TEST_MODE 1
+#endif
+
 /* ======================= 1. 底盘 ======================= */
 #define WHEEL_DIAMETER_MM        80.0f     /* 麦轮直径（80mm 麦轮） */
 #define ENC_COUNTS_PER_WHEEL_REV 1496.0f   /* 【标定】轮子转一圈驱动板计数（暂按 11线×4倍频×减速比34 估算） */
@@ -28,17 +33,26 @@
 #define MOTOR_DRV_I2C_ADDR       0x34      /* 7 位地址 */
 #define MOTOR_DRV_TYPE           3         /* 【确认】电机类型寄存器值：0无编码器 1TT 2N20 3JGB；25GA370 霍尔编码器先按 3 试 */
 #define MOTOR_DRV_ENC_POLARITY   0         /* 【标定】编码器极性 0/1：电机越转越快停不下来时改成另一个值 */
+#if SERVO_TEST_MODE
+#define MOTOR_SPEED_LIMIT        30    /* GroundButtons_F407 */
+#else
 #define MOTOR_SPEED_LIMIT        45        /* 速度寄存器单位是"脉冲/10ms"，限制最大绝对值 */
+#endif
 
 /*
  * 驱动板通道 M1..M4 分别接哪个轮子、正转方向是否相反——【标定】
  * 轮子编号：0=左前 FL，1=右前 FR，2=左后 RL，3=右后 RR
  * WHEEL_CH[i]  : 第 i 个轮子接在驱动板哪个通道（0..3 对应 M1..M4）
  * WHEEL_SIGN[i]: 让该轮"向前滚"所需的速度符号（+1 或 -1）
- * 用串口命令 `wheel` 逐个转动来确认，详见 README。
+ * 实车配置沿用 GroundButtons_F407。用 jog 指令核对方向。
  */
+#if SERVO_TEST_MODE
+#define WHEEL_CH_INIT    { 2, 3, 0, 1 } /* 左前/右前/左后/右后 = M3/M4/M1/M2 */
+#define WHEEL_SIGN_INIT  { -1, -1, -1, -1 }
+#else
 #define WHEEL_CH_INIT    { 0, 1, 2, 3 }
 #define WHEEL_SIGN_INIT  { +1, -1, +1, -1 }
+#endif
 
 /* 陀螺仪 MPU6050（GY-521 模块，见 imu_mpu6050.c）。默认开启；没接模块时会自动退回只用轮子 */
 #ifndef USE_MPU6050
@@ -47,25 +61,32 @@
 #define IMU_YAW_SIGN             (+1)      /* 【标定】芯片朝上安装 = +1；芯片朝下（倒装）= -1。用 imu 命令检查 */
 #define IMU_SCALE                1.000f    /* 【标定】陀螺仪比例：spin 2 后 IMU_SCALE = 旧值 × 实际角度 ÷ 720 */
 
-/* 舵机单独测试模式：1 = 上电后机械臂不动（不上力、不收折叠姿态），只等串口命令，
- * 用来第一次接舵机时小幅度试转（sscan / snudge 命令，见 README 5.5）。比赛前一定改回 0。 */
-#ifndef SERVO_TEST_MODE
-#define SERVO_TEST_MODE          1
-#endif
-
 /* ======================= 2. 导航（走位） ======================= */
 #define CTRL_PERIOD_MS           20        /* 底盘控制周期：每 20ms 读一次编码器、发一次速度 */
 #define NAV_VMAX_MMPS            534.0f    /* 直线最大速度（无载理论约 534，留余量） */
+#if SERVO_TEST_MODE
+#define NAV_ACC_MMPS2            1450.0f
+#else
 #define NAV_ACC_MMPS2            700.0f    /* 加速度上限 */
+#endif
 #define NAV_WMAX_DPS             150.0f    /* 最大角速度（度/秒） */
+#if SERVO_TEST_MODE
+#define NAV_WACC_DPS2            600.0f
+#else
 #define NAV_WACC_DPS2            360.0f    /* 角加速度上限 */
+#endif
 #define NAV_POS_TOL_MM           6.0f      /* 到点位置容差 */
 #define NAV_ANG_TOL_DEG          1.5f      /* 到点角度容差 */
 #define NAV_PASS_TOL_MM          40.0f     /* 途经点（不停车）容差 */
 #define NAV_LANE_MARGIN_MM       30.0f     /* 规划路线时车身四周额外留的安全距离 */
 #define NAV_TIMEOUT_MS           8000      /* 单段走位超时 */
+#if SERVO_TEST_MODE
+#define NAV_KP_POS               7.4f
+#define NAV_KP_ANG               7.0f
+#else
 #define NAV_KP_POS               3.0f      /* 位置比例系数：误差 1mm → 3mm/s */
 #define NAV_KP_ANG               3.5f      /* 角度比例系数 */
+#endif
 
 /* ======================= 3. 机械臂（3×ST3215 + 2×SC09） ======================= */
 /* 舵机 ID（出厂多为 1，需要先用 `sid` 命令逐个改 ID，一次只接一个舵机） */
@@ -227,6 +248,10 @@
 /* 舵机运动速度（计数/秒）与加速度 */
 #define ARM_SPEED_RAW_PER_S      3000      /* 约 246°/s；ST3215 12V 空载最快约 3070（0.222s/60°） */
 #define ARM_ACC                  230       /* 加速度，单位 100步/s²（最大 254）：200 → 约 0.14s 加到最快 */
+/* Station runs only, in servo ticks/s. Keep calibration and boot speeds separate. */
+#define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1400 }
+#define FIELD_OPEN_SPEED    1550
+#define FIELD_ST_ACC        ARM_ACC
 #define GRIP_TIME_MS             350       /* 夹爪开合等待时间 */
 
 /* 安全高度：机械臂在车上方转动时，夹持中心不低于这个高度，避免碰屏幕和载物槽 */
