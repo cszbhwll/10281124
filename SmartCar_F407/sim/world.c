@@ -144,6 +144,9 @@ static int fixture_cam, target_color;
 static bool wheel_stall, overlap;
 static unsigned feed_stop, wheel_starts;
 static unsigned tt_frames, tt_delay_frames;
+static float qr_board_y = 1200.0f;
+static int ring_number_enabled = 1;
+static unsigned vision_modes_seen;
 static int noise_mode, noise_sample;
 void sim_encoder_noise(int mode) { noise_mode = mode; noise_sample = 0; }
 void sim_tt_delay(unsigned frames) { tt_delay_frames = frames; }
@@ -223,6 +226,10 @@ static float frand(void) { return (float)rand() / (float)RAND_MAX * 2.0f - 1.0f;
 
 uint32_t sim_time_ms(void) { return s_t; }
 pose_t sim_true_pose(void) { return P; }
+void sim_set_true_pose(pose_t p) { P = p; }
+void sim_set_qr_board_y(float y) { qr_board_y = y; }
+void sim_set_ring_number(int include) { ring_number_enabled = include != 0; }
+unsigned sim_vision_modes_seen(void) { return vision_modes_seen; }
 
 /* 模拟陀螺仪：真实朝向 + 每分钟 1° 的漂移（MPU6050 校准零漂后的典型水平） */
 bool imu_get_yaw(float *yaw)
@@ -288,6 +295,9 @@ void sim_init(const sim_cfg_t *cfg)
     s_grab_tt_ok = s_grab_rough_ok = 0;
     s_viol_t = 0; s_grab_at_viol = 0; s_qr_t = 0;
     v_mode = 0; v_next = 0;
+    qr_board_y = 1200.0f;
+    ring_number_enabled = 1;
+    vision_modes_seen = 0;
     sim_car_fixture(CAM_NORMAL,false,0);
     memset(RXQ, 0, sizeof RXQ);
     s_nfr = 0; s_nlg = 0; s_llen = 0;
@@ -511,7 +521,9 @@ int sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n)
             int32_t v = (int32_t)llround(ch_cnt[i]);
             if (i == 2 && noise_mode && noise_mode != 3 && wheel_starts && sim_car_quiet()) {
                 ++noise_sample;
-                v += noise_mode == 4 ? 2*(noise_sample & 1) : noise_mode == 1 ? (noise_sample & 1) : noise_sample;
+                v += noise_mode == 5 ? 4*(noise_sample & 1) :
+                     noise_mode == 4 ? 2*(noise_sample & 1) :
+                     noise_mode == 1 ? (noise_sample & 1) : noise_sample;
             }
             uint32_t u = (uint32_t)v;
             d[4 * i] = (uint8_t)u; d[4 * i + 1] = (uint8_t)(u >> 8); d[4 * i + 2] = (uint8_t)(u >> 16); d[4 * i + 3] = (uint8_t)(u >> 24);
@@ -707,6 +719,7 @@ void sim_uart_tx(int ch, const uint8_t *d, uint16_t n)
                 if (sscanf((char *)s_txbuf[ch], "$MODE,%d", &m) == 1) {
                     if (m != v_mode) tt_frames = 0;
                     v_mode = m;
+                    if (m >= 0 && m < 32) vision_modes_seen |= 1u << m;
                 }
                 else if (sscanf((char *)s_txbuf[ch], "$TARGET,%d", &m) == 1) target_color = m;
                 else if (!strcmp((char *)s_txbuf[ch], "$PING") && fixture_cam != CAM_NORMAL)
@@ -737,7 +750,7 @@ static void vision_step(void)
         }
         int color = fixture_cam == CAM_WRONG ? 1 + target_color % 6 : target_color;
         float x = fixture_cam == CAM_OFFSET ? 24 + P.x - field_start_pose(1).x : 0;
-        /* OpenMV all_produce.py requires 8 stable comparisons after
+        /* OpenMV main.py requires a stable centre window before reporting
          * first detection. Optional delay models waiting for that color. */
         ++tt_frames;
         bool visible = tt_frames > tt_delay_frames;
@@ -748,7 +761,7 @@ static void vision_step(void)
         return;
     }
     if (v_mode == 1) {
-        if (P.x > 1950.0f && fabsf(P.y - 1200.0f) < 150.0f && fabsf(wrap_pi(P.th)) < DEG2RAD(20)) {
+        if (P.x > 1950.0f && fabsf(P.y - qr_board_y) < 150.0f && fabsf(wrap_pi(P.th)) < DEG2RAD(20)) {
             if (!s_qr_t) s_qr_t = s_t;                         /* 第一次让相机看到二维码的时刻 */
             snprintf(line, sizeof line, "$QR,%s\n", T.text);
             sim_vision_feed(line);
@@ -770,7 +783,7 @@ static void vision_step(void)
         }
         snprintf(line, sizeof line, "$TT,%d,%d,%.1f,%.1f\n", color, tt_stop_left > 0.3f ? 1 : 0, dx, dy);
         sim_vision_feed(line);
-    } else if (v_mode == 3) {
+    } else if (v_mode == 3 || v_mode == 5) {
         if (!C.vision_ring) return;
         /* 找离"理想放置点"最近的圆环 */
         for (int z = 0; z < 2; z++) for (int n = 1; n <= 3; n++) {
@@ -788,8 +801,16 @@ static void vision_step(void)
             if (hypotf(real.x - ideal.x, real.y - ideal.y) < 75.0f) {
                 snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,%.2f\n", real.x - ideal.x, real.y - ideal.y,
                          RAD2DEG(wrap_pi(P.th - pp.th)));
-                if (fixture_cam == CAM_COURSE)
-                    snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,0,%d\n",real.x-ideal.x,real.y-ideal.y,seen);
+                if (fixture_cam == CAM_COURSE) {
+                    if (ring_number_enabled)
+                        snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,%.2f,%d\n",
+                                 real.x-ideal.x,real.y-ideal.y,
+                                 RAD2DEG(wrap_pi(P.th-pp.th)),seen);
+                    else
+                        snprintf(line, sizeof line, "$RING,1,%.1f,%.1f,%.2f\n",
+                                 real.x-ideal.x,real.y-ideal.y,
+                                 RAD2DEG(wrap_pi(P.th-pp.th)));
+                }
                 sim_vision_feed(line);
                 return;
             }

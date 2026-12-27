@@ -32,7 +32,7 @@ static uint32_t s_last;
 static unsigned s_mv;
 static bool s_running,s_error;
 static uint32_t s_begin,s_elapsed;
-static char s_detail[48]="SmartCar / V1.4.6";
+static char s_detail[48]="SmartCar / V1.5.0";
 #if defined(STM32F407xx) || defined(PANEL_PREVIEW)
 static bool panel_on, demo_panel;
 #ifdef PANEL_PREVIEW
@@ -56,7 +56,7 @@ void display_init(void) {
     s_running=s_error=false;
     s_elapsed=s_mv=0;
     strcpy(s_task,"---+---+"); strcpy(s_task2,"---+---");
-    strcpy(s_status,"BOOT"); strcpy(s_detail,"SmartCar / V1.4.6");
+    strcpy(s_status,"BOOT"); strcpy(s_detail,"SmartCar / V1.5.0");
 #if defined(STM32F407xx) || defined(PANEL_PREVIEW)
     panel_init();
     memcpy(boxes,dashboard,sizeof boxes);

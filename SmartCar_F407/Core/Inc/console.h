@@ -9,6 +9,6 @@
 
 void console_poll(void);              /* 由 sys_poll 调用：只负责收字符；"stop" 立即生效 */
 bool console_execute_pending(void);   /* 由主循环调用：执行收到的一条命令；执行了返回 true */
-void console_poll_arm_buttons(void);   /* 台架模式：主循环取 KEY0 事件，运行一次桌面演示 */
+void console_poll_arm_buttons(void);   /* KEY0 一键比赛(未示教则演示)，WK_UP 切区，KEY1 归位，KEY2 停止 */
 
 #endif

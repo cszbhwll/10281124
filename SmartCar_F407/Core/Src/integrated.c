@@ -33,7 +33,8 @@ static uint32_t drive_ms, align_ms, arm_ms;
 static unsigned trips;
 static int primed_color;
 static bool prepare_ring, primed_ring;
-static void camera_mode(bool tt, int wanted);
+static vision_mode_t primed_ring_mode = VMODE_RING, pending_ring_mode = VMODE_RING;
+static void camera_mode(vision_mode_t mode, unsigned wanted);
 
 static void phase(const char *s)
 {
@@ -73,7 +74,8 @@ static bool stopped(void)
      * Any encoder change invalidates all samples from that window. */
     if (prepare_ring) {
         prepare_ring = false;
-        camera_mode(false,0);
+        camera_mode(pending_ring_mode,0);
+        primed_ring_mode = pending_ring_mode;
         primed_ring = true;
     }
     uint32_t t = sys_now(), last = t, anchor_ms = t;
@@ -83,22 +85,22 @@ static bool stopped(void)
     memcpy(anchor, prev, sizeof anchor);
     uint32_t retry = t;
     unsigned retries = 0;
-    while (!sys_aborted() && sys_now() - t < 3000) {
-        sys_wait_ms(40);
+    while (!sys_aborted() && sys_now() - t < CHASSIS_PARK_TIMEOUT_MS) {
+        sys_wait_ms(CHASSIS_PARK_SAMPLE_MS);
         if (sys_aborted() || motor_drv_read_counts(cnt)) return false;
         if (memcmp(cnt, prev, sizeof cnt)) {
             /* An ACK does not prove the controller latched zero speed. */
-            if (sys_now() - retry >= (retries ? 240u : 120u)) {
+            if (sys_now() - retry >= (retries ? CHASSIS_PARK_REZERO_MS : CHASSIS_PARK_REZERO_FIRST_MS)) {
                 chassis_stop_now();
                 if (motor_drv_error_count() != errors || sys_aborted()) return false;
                 retry = sys_now();
                 if (++retries == 1) LOG("drive: reasserting zero, checking encoders");
             }
             last = sys_now();
-            if (primed_ring) camera_mode(false,0);
+            if (primed_ring) camera_mode(primed_ring_mode,0);
         }
-        else if (sys_now() - last >= 120) return true;
-        /* A two-count oscillation can prevent exact silence forever.
+        else if (sys_now() - last >= CHASSIS_PARK_QUIET_MS) return true;
+        /* Small encoder jitter can prevent exact silence forever.
          * Bound the entire window per motor, not each sample independently.
          * Each wheel must return to its anchor or be independently quiet. */
         bool reset = false, settled = true;
@@ -106,16 +108,17 @@ static bool stopped(void)
             delta[i] = (int32_t)((uint32_t)cnt[i] - (uint32_t)prev[i]);
             int32_t d = (int32_t)((uint32_t)cnt[i] - (uint32_t)anchor[i]);
             if (delta[i]) changed[i] = sys_now();
-            if (d && sys_now() - changed[i] < 120) settled = false;
-            if (d < -2 || d > 2 || (d && side[i] && d != side[i])) reset = true;
+            if (d && sys_now() - changed[i] < CHASSIS_PARK_JITTER_SETTLE_MS) settled = false;
+            if (d < -CHASSIS_PARK_JITTER_COUNTS || d > CHASSIS_PARK_JITTER_COUNTS ||
+                (d && side[i] && d != side[i])) reset = true;
             if (d) side[i] = d;
         }
         if (reset) {
             memcpy(anchor, cnt, sizeof anchor);
             memset(side, 0, sizeof side);
             anchor_ms = sys_now();
-        } else if (sys_now() - anchor_ms >= 320 && settled) {
-            LOG("drive: parked, encoder jitter <=2");
+        } else if (sys_now() - anchor_ms >= CHASSIS_PARK_JITTER_HOLD_MS && settled) {
+            LOG("drive: parked, encoder jitter <=%d", CHASSIS_PARK_JITTER_COUNTS);
             return true;
         }
         memcpy(prev, cnt, sizeof cnt);
@@ -198,6 +201,12 @@ static bool station_ok(int k)
     return recorded(&s->low) && recorded(&s->above) &&
         abs(s->low.raw[0] - s->above.raw[0]) <= ARM_CYCLE_PICK_VIA_YAW_MAX &&
         (s->low.raw[1] != s->above.raw[1] || s->low.raw[2] != s->above.raw[2]);
+}
+
+bool integrated_stations_ready(void)
+{
+    for (int k = 0; k < SITE_COUNT; ++k) if (!station_ok(k)) return false;
+    return true;
 }
 
 static bool report(void)
@@ -310,77 +319,167 @@ static bool ground_route(unsigned box, bool full)
     return finish_parked();
 }
 
-/* Require two separate, consistent frames. After each correction flush the
- * RX queue and reacquire; a missing/wrong target can never authorize a pick. */
-static void camera_mode(bool tt, int wanted)
+/* Ask the camera for a target. vision_set_mode flushes old frames, so only
+ * measurements from after the mode change can enter the control loop. */
+static void camera_mode(vision_mode_t mode, unsigned wanted)
 {
     vision_set_mode(VMODE_IDLE); /* reset the OpenMV tracking window */
-    vision_target(tt ? (unsigned)wanted : 0);
-    vision_set_mode(tt ? VMODE_TURNTABLE : VMODE_RING);
+    vision_target(mode == VMODE_TURNTABLE ? wanted : 0);
+    vision_set_mode(mode);
 }
 
-static bool align_target(bool tt, int wanted, bool verify_only)
+static int ring_zone_for_site(int site)
 {
-    /* Rechecking the same color: discard RX and wait for two new frames
-       without resetting the camera's stable_count a second time. */
-    if (verify_only || (tt && primed_color == wanted)) vision_set_mode(VMODE_TURNTABLE);
-    else if (tt || !primed_ring) camera_mode(tt, wanted);
+    return site == SITE_ROUGH ? ZONE_ROUGH : ZONE_STASH;
+}
+
+/* align ring N has no site argument; use the parking pose nearest to current
+ * odometry. Course/station code always passes the real site explicitly. */
+static int nearest_ring_site(int ring)
+{
+    pose_t p = chassis_pose();
+    pose_t rough = field_place_pose(ZONE_ROUGH, ring);
+    pose_t stash = field_place_pose(ZONE_STASH, ring);
+    return dist2d(p.x, p.y, rough.x, rough.y) <= dist2d(p.x, p.y, stash.x, stash.y)
+        ? SITE_ROUGH : SITE_STASH;
+}
+
+/*
+ * Camera -> chassis odometry. A ring is fixed in field coordinates. The
+ * camera reports its centre as "ideal ring position in robot coordinates +
+ * (dx,dy)". If a heading error is supplied, it is the measured vehicle
+ * heading relative to the nominal parking pose. Invert this observation to
+ * recover the vehicle pose; the motor loop then removes the remaining offset.
+ */
+static bool ring_pose_from_frame(int site, int ring, const vision_ring_t *v,
+                                 const pose_t *belief, pose_t *fixed)
+{
+    if (!v || !belief || !fixed || ring < 1 || ring > 3 ||
+        site == SITE_TT || site < 0 || site >= SITE_COUNT) return false;
+    const int zone = ring_zone_for_site(site);
+    const point_t target = field_ring_point(zone, ring);
+    const pose_t nominal = field_place_pose(zone, ring);
+    point_t local = field_to_robot(nominal, target.x, target.y);
+    local.x += v->dx;
+    local.y += v->dy;
+    /* 部分 OpenMV 脚本把 dth 固定为 0；这种占位值不能当成真实航向观测。 */
+    const bool use_dth = VISION_USE_DTH && v->has_dth &&
+                         fabsf(v->dth_deg) >= VISION_DTH_TRUST_MIN_DEG;
+    const float th = use_dth ? wrap_pi(nominal.th + DEG2RAD(v->dth_deg)) : belief->th;
+    const float c = cosf(th), s = sinf(th);
+    fixed->x = target.x - (c * local.x - s * local.y);
+    fixed->y = target.y - (s * local.x + c * local.y);
+    fixed->th = th;
+    return isfinite(fixed->x) && isfinite(fixed->y) && isfinite(fixed->th);
+}
+
+/*
+ * Closed visual-servo loop. One fresh frame is an observation, not an action:
+ *   ring frame -> correct chassis pose/odometry -> measure remaining error
+ *   tt frame   -> relative error only (the turntable is not a fixed landmark)
+ * Any offset outside the camera's trusted range moves the chassis by a bounded
+ * step. After the move, the next decision must use a frame newer than the
+ * stop; the pre-move frame can never confirm the new position. Bad, stale,
+ * unstable or wrong-target frames are still rejected.
+ */
+static bool align_target(bool tt, int wanted, int site, bool verify_only)
+{
+    const vision_mode_t ring_mode = site == SITE_STACK ? VMODE_STACK : VMODE_RING;
+    if (tt) {
+        /* Rechecking the same colour keeps the OpenMV target selection. */
+        if (verify_only || primed_color == wanted) vision_set_mode(VMODE_TURNTABLE);
+        else camera_mode(VMODE_TURNTABLE, (unsigned)wanted);
+    } else if (!primed_ring || primed_ring_mode != ring_mode) {
+        camera_mode(ring_mode, 0);
+    }
     primed_ring = false;
     primed_color = 0;
-    const uint32_t limit = verify_only ? 3000 : tt ? TURNTABLE_WAIT_MAX_MS : 6000;
-    uint32_t t = sys_now(), last = 0;
-    unsigned corrections = 0;
-    bool prev = false;
-    float px = 0, py = 0;
+    const uint32_t limit = verify_only ? VISION_VERIFY_TIMEOUT_MS :
+                           tt ? TURNTABLE_WAIT_MAX_MS : VISION_RING_ALIGN_TIMEOUT_MS;
+    uint32_t t = sys_now(), last_stamp = 0, accept_after = 0;
+    unsigned corrections = 0, confirmed = 0;
+    bool have_stamp = false, need_new = false;
+    const float max_offset = tt ? TURNTABLE_VISION_MAX_OFFSET_MM : VISION_RING_MAX_OFFSET_MM;
     while (!sys_aborted() && sys_now() - t < limit) {
         sys_poll();
         if (sys_aborted()) break;
-        float dx, dy;
-        uint32_t stamp;
+        float dx = 0, dy = 0;
+        uint32_t stamp = 0;
+        bool has_dth = false;
+        vision_ring_t ring_frame = {0};
         if (tt) {
             vision_tt_t v;
-            if (!vision_get_tt(&v, TURNTABLE_VISION_AGE_MS) || !v.stable || v.color != wanted) {
-                prev = false;
-                continue;
-            }
+            if (!vision_get_tt(&v, VISION_ALIGN_FRAME_AGE_MS) ||
+                !v.stable || v.color != wanted) continue;
             dx = v.dx; dy = v.dy; stamp = v.stamp;
         } else {
-            vision_ring_t v;
-            if (!vision_get_ring(&v, 300) || !v.found || v.number != wanted) {
-                prev = false;
-                continue;
-            }
-            dx = v.dx; dy = v.dy; stamp = v.stamp;
+            if (!vision_get_ring(&ring_frame, VISION_ALIGN_FRAME_AGE_MS) ||
+                !ring_frame.found ||
+                (ring_frame.number != 0 && ring_frame.number != wanted)) continue;
+            dx = ring_frame.dx; dy = ring_frame.dy; stamp = ring_frame.stamp;
         }
-        if (prev && stamp == last) continue;
-        bool consistent = prev && stamp - last <= 300 && hypotf(dx-px, dy-py) <= 4;
-        px = dx; py = dy; last = stamp; prev = true;
-        if (!consistent) continue;
+        /* 先验帧时间戳，再允许任何位姿校正或电机动作；移动前缓存的旧帧
+           即使仍留在最新缓存里，也不能再次覆盖已更新的里程计。 */
+        if (have_stamp && stamp == last_stamp) continue;
+        if (need_new && (int32_t)(stamp - accept_after) <= 0) continue;
+        last_stamp = stamp;
+        have_stamp = true;
+        if (!tt) {
+            has_dth = VISION_USE_DTH && ring_frame.has_dth &&
+                      fabsf(ring_frame.dth_deg) >= VISION_DTH_TRUST_MIN_DEG;
+            pose_t cur = chassis_pose(), fixed;
+            if (!ring_pose_from_frame(site, wanted, &ring_frame, &cur, &fixed)) continue;
+            chassis_set_pose(fixed);
+            float moved = dist2d(cur.x, cur.y, fixed.x, fixed.y);
+            float turned = fabsf(RAD2DEG(wrap_pi(fixed.th - cur.th)));
+            if (moved >= VISION_POSE_LOG_MIN_MM || turned >= VISION_POSE_LOG_MIN_DEG)
+                LOG("vision: ring %d pose corrected %d mm / %d deg",
+                    wanted, (int)lroundf(moved), (int)lroundf(turned));
+        }
         float dist = hypotf(dx,dy);
-        if (dist <= 5) return true;
-        if (verify_only || dist > TURNTABLE_VISION_MAX_OFFSET_MM || corrections >= 4) break;
-        float gain = dist > 25 ? 25/dist : 1;
+        float head_err = 0.0f;
+        if (!tt && has_dth)
+            head_err = fabsf(wrap_pi(field_place_pose(ring_zone_for_site(site), wanted).th -
+                                     chassis_pose().th));
+        if (dist > max_offset) {
+            LOG("align: %s %d offset %.1f mm exceeds %.1f mm",
+                tt ? "tt" : "ring", wanted, (double)dist, (double)max_offset);
+            break;
+        }
+        if (dist <= VISION_ALIGN_TOL_MM && head_err <= DEG2RAD(VISION_ALIGN_ANG_TOL_DEG)) {
+            /* 静止在容差内也要两帧不同时间戳确认，防止冻结的零误差帧授权动作。 */
+            if (++confirmed >= 2) return true;
+            accept_after = stamp;
+            need_new = true;
+            continue;
+        }
+        confirmed = 0;
+        if (verify_only || corrections >= VISION_ALIGN_MAX_CORRECTIONS) break;
+        float gain = dist > VISION_ALIGN_MAX_STEP_MM ? VISION_ALIGN_MAX_STEP_MM/dist : 1.0f;
         pose_t pose = chassis_pose();
         point_t q = robot_to_field(pose, dx * gain, dy * gain);
         pose_t next = { q.x, q.y, pose.th };
+        if (!tt && has_dth) next.th = field_place_pose(ring_zone_for_site(site), wanted).th;
         if (race && !field_pose_on_lane(next)) break;
-        LOG("align: %s %d dx=%d dy=%d", tt ? "tt" : "ring", wanted, (int)dx, (int)dy);
+        LOG("align: %s %d dx=%d dy=%d dh=%d step=%d", tt ? "tt" : "ring", wanted,
+            (int)dx, (int)dy, (int)lroundf(RAD2DEG(head_err)), (int)corrections + 1);
         if (!go(next, false)) return false;
         ++corrections;
-        prev = false;
-        camera_mode(tt, wanted);
+        /* A frame received before this instant belongs to the old position. */
+        accept_after = sys_now();
+        need_new = true;
+        confirmed = 0;
     }
     LOG("align: %s %d not confirmed after %u corrections", tt ? "tt" : "ring", wanted, corrections);
     return false;
 }
 
-static bool qr(task_t *task)
+static bool qr_wait(task_t *task, uint32_t timeout_ms)
 {
     char line[24];
     const char *err = NULL;
-    vision_set_mode(VMODE_QR);
     uint32_t t = sys_now();
-    while (!sys_aborted() && sys_now() - t < QR_TIMEOUT_MS) {
+    while (!sys_aborted() && sys_now() - t < timeout_ms) {
         sys_poll();
         if (vision_get_qr(line, sizeof line, 500) && task_parse(line, task, &err)) {
             LOG("task: %s", task->text);
@@ -392,13 +491,39 @@ static bool qr(task_t *task)
     return false;
 }
 
+static bool qr(task_t *task)
+{
+    vision_set_mode(VMODE_QR);
+    return qr_wait(task, QR_TIMEOUT_MS);
+}
+
+/*
+ * 规则允许二维码板沿右侧车道在范围内移动。先看标准位置，再沿车道作短距离
+ * 平移搜索；每个位置只等一个短时间片，找到即停，不把等码时间浪费在一个点。
+ */
+static bool qr_search(task_t *task)
+{
+    static const float offsets[] = { 0.0f, 120.0f, -120.0f, 240.0f, -240.0f };
+    const pose_t base = field_qr_pose();
+    for (unsigned k = 0; k < sizeof offsets / sizeof offsets[0]; ++k) {
+        if (k) {
+            pose_t scan = base;
+            scan.y += offsets[k];
+            if (!go(scan, true)) return false;
+        }
+        vision_set_mode(VMODE_QR);
+        if (qr_wait(task, QR_SEARCH_SLICE_MS)) return true;
+    }
+    return false;
+}
+
 static bool camera_test(const char *mode)
 {
     if (!strcmp(mode,"ping")) return vision_ping();
     if (!strcmp(mode,"qr")) { task_t task; return qr(&task); }
     bool tt = !strcmp(mode,"tt");
     if (!tt && strcmp(mode,"ring")) return false;
-    camera_mode(tt, 0);
+    camera_mode(tt ? VMODE_TURNTABLE : VMODE_RING, 0);
     uint32_t t = sys_now(), last = 0;
     unsigned frames = 0;
     while (!sys_aborted() && sys_now() - t < 3000) {
@@ -429,20 +554,20 @@ static bool operate(int k, bool unload, unsigned box, int target, int next_color
     if (!station_plan(k, box, unload, &p)) return false;
     LOG("car: %s %s box=%u target=%d", names[k], unload ? "from" : "to", box, target);
     uint32_t start_ms = sys_now(), drive_before = drive_ms;
-    if (!align_target(k == SITE_TT, target, false)) return false;
+    if (!align_target(k == SITE_TT, target, k, false)) return false;
     align_ms += sys_now()-start_ms-(drive_ms-drive_before);
     start_ms = sys_now();
     if (!connect_poses(travel,p.pick_above)) return false;
     /* The turntable may have restarted during arm approach. */
     arm_ms += sys_now()-start_ms;
     start_ms = sys_now();
-    if (k == SITE_TT && !align_target(true, target, true)) return false;
+    if (k == SITE_TT && !align_target(true, target, k, true)) return false;
     align_ms += sys_now()-start_ms;
     start_ms = sys_now();
     /* The fixed camera can look for the next distinct color during the
        previous arm stroke. Never use a cached sample to authorize a pick. */
     if (next_color) {
-        camera_mode(true,next_color);
+        camera_mode(VMODE_TURNTABLE,(unsigned)next_color);
         primed_color = next_color;
     } else vision_set_mode(VMODE_IDLE);
     if (!transfer(&p) || !fold_from(p.place_above)) return false;
@@ -452,7 +577,10 @@ static bool operate(int k, bool unload, unsigned box, int target, int next_color
 
 static bool ready_plans(void)
 {
-    if (!report()) return false;
+    if (!report()) {
+        LOG("race: preflight blocked; teach tt/rough/stash/stack low+above, rcheck, import and rebuild");
+        return false;
+    }
     for (int site = 0; site < SITE_COUNT; ++site) {
         for (unsigned box = 1; box <= 3; ++box) {
             for (int unload = 0; unload < 2; ++unload) {
@@ -483,7 +611,7 @@ static bool course(int zone)
     pose_t start = field_start_pose(zone);
     chassis_set_pose(start);
     phase("QR");
-    if (!go(field_qr_pose(),true) || !qr(&task)) return false;
+    if (!go(field_qr_pose(),true) || !qr_search(&task)) return false;
     vision_set_mode(VMODE_IDLE);
     /* Keep the QR order, but make the last and first slots neighbours.
      * Across a pass boundary this cuts the empty return from 3126 to
@@ -523,11 +651,12 @@ static bool course(int zone)
                     }
                 }
                 if (!pass && !i) {
-                    camera_mode(true,id);
+                    camera_mode(VMODE_TURNTABLE,(unsigned)id);
                     primed_color = id;
                 }
                 display_note("Z%d  B%d  %u/24   BOX %u   %s %d",zone,b+1,completed+1,slot[i],pass?"RING":"COLOR",id);
                 prepare_ring = pass != 0;
+                if (prepare_ring) pending_ring_mode = site == SITE_STACK ? VMODE_STACK : VMODE_RING;
                 if ((pass || !i) && !go(goal, i == 0 && pass != 2)) return false;
                 uint32_t started = sys_now();
                 if (!operate(site,unload,slot[i],id, !pass && i<2 ? task.color[b][i+1] : 0)) return false;
@@ -629,6 +758,7 @@ bool integrated_command(int n, char **a)
     bool ok = false;
     primed_color = 0;
     prepare_ring = primed_ring = false;
+    primed_ring_mode = pending_ring_mode = VMODE_RING;
     drive_ms = align_ms = arm_ms = trips = 0;
     completed = 0;
     errors = motor_drv_error_count();
@@ -665,7 +795,7 @@ bool integrated_command(int n, char **a)
     if(sys_aborted()) goto done;
     errors = motor_drv_error_count();
     nav_cancel();
-    chassis_init();
+    if (op != ALIGN) chassis_init();       /* align ring 保留当前位姿并由视觉校正 */
     if (!stopped()) goto done;
     if (course_cmd) {
         field_init();
@@ -689,7 +819,7 @@ bool integrated_command(int n, char **a)
     phase(commands[op]);
     if (op == JOG) { display_note("JOG  %s  %d  %d ms",a[1],speed,ms); ok = timed(dir,speed,ms); }
     else if (op == LINK || op == TRACK) ok = ground_route(box,op == TRACK);
-    else if (op == ALIGN) ok = align_target(tt,target,false);
+    else if (op == ALIGN) ok = align_target(tt,target,tt ? SITE_TT : nearest_ring_site(target),false);
     else if (op == STATION) ok = operate(k,unload,box,target,0) && finish_parked();
     else if (course_cmd) ok = course(zone);
 done:

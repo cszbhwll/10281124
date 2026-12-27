@@ -47,7 +47,7 @@ static void label(int n,const char *text,unsigned color) {
 }
 static const char *translate(const char *s) {
     static const char *const names[][2]={
-        {"READY Z1","待机 / 1 区"},{"BOOT","系统启动"},{"HOME CHECK","开机归位"},
+        {"READY Z1","待机 / 1 区"},{"READY Z2","待机 / 2 区"},{"BOOT","系统启动"},{"HOME CHECK","开机归位"},
         {"home","机械臂归位"},{"preflight","启动检查"},{"forward A","前进 A"},
         {"forward B","前进 B"},{"parked: box round trip","停车取放"},{"camera link","相机连接"},
         {"camera","视觉检测"},{"QR","读取任务码"},{"tt","转盘取料"},{"rough","粗加工"},

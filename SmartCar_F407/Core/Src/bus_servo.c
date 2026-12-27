@@ -10,7 +10,7 @@
 #define INST_WRITE       0x03
 #define INST_SYNC_WRITE  0x83
 #define BROADCAST_ID     0xFE
-#define REPLY_TIMEOUT_MS 4
+#define REPLY_TIMEOUT_MS 8
 
 static uint8_t s_last_tx[64];
 static uint16_t s_last_tx_len;

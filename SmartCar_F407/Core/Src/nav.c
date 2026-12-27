@@ -102,7 +102,8 @@ void nav_update(void)
         last_gain = sys_now();
     }
     if (sys_now() - s_seg_t0 > NAV_TIMEOUT_MS &&
-        (sys_now() - last_gain > 800 || sys_now() - s_seg_t0 > 2u*NAV_TIMEOUT_MS)) {
+        (sys_now() - last_gain > NAV_PROGRESS_GRACE_MS ||
+         sys_now() - s_seg_t0 > NAV_HARD_TIMEOUT_FACTOR*NAV_TIMEOUT_MS)) {
         LOG("nav: 超时 目标(%d,%d) 当前(%d,%d)", (int)g->p.x, (int)g->p.y, (int)p.x, (int)p.y);
         s_result = NAV_TIMEOUT;
         nav_cancel();

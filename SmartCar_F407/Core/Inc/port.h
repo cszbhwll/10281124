@@ -23,10 +23,10 @@ typedef enum {
 
 /* 按键编号（探索者板载按键） */
 typedef enum {
-    PORT_KEY_START = 0,    /* KEY0 PE4：一键启动 */
-    PORT_KEY_ZONE,         /* KEY1 PE3：切换出发启停区 1/2 */
-    PORT_KEY_AUX,          /* KEY2 PE2：备用 */
-    PORT_KEY_WKUP,         /* WK_UP PA0：备用（按下为高电平） */
+    PORT_KEY_START = 0,    /* KEY0 PE4：工位就绪后一键比赛；未示教时演示 */
+    PORT_KEY_ZONE,         /* KEY1 PE3：五轴模式归位；旧四轴模式切换启停区 */
+    PORT_KEY_AUX,          /* KEY2 PE2：停止/禁止动作 */
+    PORT_KEY_WKUP,         /* WK_UP PA0：五轴待机切换启停区 1/2（按下为高电平） */
     PORT_KEY_COUNT
 } port_key_t;
 

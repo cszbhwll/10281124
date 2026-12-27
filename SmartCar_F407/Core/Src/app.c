@@ -2,7 +2,7 @@
  * app.c —— 上电后的总流程
  *
  *   上电 → 初始化各模块 → 待机（屏幕显示 READY 和启停区号）
- *     五轴固件 KEY1 归位，KEY0 保留原演示，KEY2 停止
+ *     五轴固件：工位就绪后 KEY0 一键比赛，空表时保留桌面演示；WK_UP 切区、KEY1 归位、KEY2 停止
  *     串口 link / track / rehearse / race 显式启动底盘联动
  *     电脑串口输入命令：单项调试（输入 help 查看）
  */
@@ -48,7 +48,7 @@ void app_main(void)
 
 #if SERVO_TEST_MODE
     motor_drv_init(); /* 上电置零。未接驱动板仍能独立调臂，行车命令会重新探测。 */
-    LOG("固件：SmartCar F407 Unified v1.4.6，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
+    LOG("固件：SmartCar F407 Unified v1.5.0，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
 #if ARM_CYCLE_DEMO_HOME_ON_BOOT
     LOG("==== 五轴联动：从已记录的路线或确认净空的姿态上电归位 ====");
     if (!port_key_down(PORT_KEY_AUX)) {
@@ -91,7 +91,7 @@ void app_main(void)
     show_ready(zone);
 #endif
 #if SERVO_TEST_MODE
-    LOG("待机：start 只动臂，link/track/race 整车，help 说明。KEY0 桌面演示，KEY1 归位，KEY2 停止");
+    LOG("待机：键盘 KEY0 四工位就绪后一键比赛(未示教为演示)，WK_UP 切区，KEY1 归位，KEY2 停止；串口 help");
 #else
     LOG("待机：KEY1 切换启停区，KEY0 启动；串口输入 help 查看调试命令");
 #endif

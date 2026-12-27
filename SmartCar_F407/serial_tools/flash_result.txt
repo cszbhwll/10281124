@@ -1,35 +1,36 @@
-20:58:50  COM5 not found, using COM9 (the board's USB-serial port)
-20:58:53  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  203008 bytes
-20:58:54  bootloader OK (boot line RTS=True, reset line DTR=False)
-20:58:54  chip id 0x413 (0x413 = STM32F405/407)
-20:58:54  erasing flash (about 10-30 s) ...
-20:59:10  erase done
-20:59:12  written 8192 / 203008 bytes
-20:59:13  written 16384 / 203008 bytes
-20:59:14  written 24576 / 203008 bytes
-20:59:15  written 32768 / 203008 bytes
-20:59:16  written 40960 / 203008 bytes
-20:59:18  written 49152 / 203008 bytes
-20:59:19  written 57344 / 203008 bytes
-20:59:20  written 65536 / 203008 bytes
-20:59:21  written 73728 / 203008 bytes
-20:59:22  written 81920 / 203008 bytes
-20:59:23  written 90112 / 203008 bytes
-20:59:25  written 98304 / 203008 bytes
-20:59:26  written 106496 / 203008 bytes
-20:59:27  written 114688 / 203008 bytes
-20:59:28  written 122880 / 203008 bytes
-20:59:29  written 131072 / 203008 bytes
-20:59:30  written 139264 / 203008 bytes
-20:59:32  written 147456 / 203008 bytes
-20:59:33  written 155648 / 203008 bytes
-20:59:34  written 163840 / 203008 bytes
-20:59:35  written 172032 / 203008 bytes
-20:59:36  written 180224 / 203008 bytes
-20:59:37  written 188416 / 203008 bytes
-20:59:39  written 196608 / 203008 bytes
-20:59:40  write done, 203008 bytes
-21:00:06  verify OK
-21:00:08  program started. First output from the board:
+22:54:26  COM5 not found, using COM9 (the board's USB-serial port)
+22:54:28  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  205568 bytes
+22:54:29  bootloader OK (boot line RTS=True, reset line DTR=False)
+22:54:29  chip id 0x413 (0x413 = STM32F405/407)
+22:54:29  erasing flash (about 10-30 s) ...
+22:54:45  erase done
+22:54:46  written 8192 / 205568 bytes
+22:54:47  written 16384 / 205568 bytes
+22:54:49  written 24576 / 205568 bytes
+22:54:50  written 32768 / 205568 bytes
+22:54:51  written 40960 / 205568 bytes
+22:54:52  written 49152 / 205568 bytes
+22:54:53  written 57344 / 205568 bytes
+22:54:54  written 65536 / 205568 bytes
+22:54:55  written 73728 / 205568 bytes
+22:54:57  written 81920 / 205568 bytes
+22:54:58  written 90112 / 205568 bytes
+22:54:59  written 98304 / 205568 bytes
+22:55:00  written 106496 / 205568 bytes
+22:55:01  written 114688 / 205568 bytes
+22:55:02  written 122880 / 205568 bytes
+22:55:03  written 131072 / 205568 bytes
+22:55:04  written 139264 / 205568 bytes
+22:55:06  written 147456 / 205568 bytes
+22:55:07  written 155648 / 205568 bytes
+22:55:08  written 163840 / 205568 bytes
+22:55:09  written 172032 / 205568 bytes
+22:55:10  written 180224 / 205568 bytes
+22:55:11  written 188416 / 205568 bytes
+22:55:12  written 196608 / 205568 bytes
+22:55:13  written 204800 / 205568 bytes
+22:55:14  write done, 205568 bytes
+22:55:39  verify OK
+22:55:42  program started. First output from the board:
 
-21:00:08  DONE
+22:55:42  DONE

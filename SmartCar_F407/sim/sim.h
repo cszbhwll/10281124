@@ -43,6 +43,10 @@ void  sim_step_1ms(void);
 uint32_t sim_time_ms(void);
 void  sim_report(sim_report_t *r, int display_grabs, int display_places);
 pose_t sim_true_pose(void);
+void  sim_set_true_pose(pose_t p);          /* PC 测试专用：布置视觉/里程计场景 */
+void  sim_set_qr_board_y(float y);          /* PC 测试专用：模拟二维码板随机摆放 */
+void  sim_set_ring_number(int include);     /* PC 测试专用：模拟相机是否发送环号 */
+unsigned sim_vision_modes_seen(void);       /* PC 测试专用：记录主控下发过的相机模式 */
 int   sim_obstacle_count(void);
 void  sim_obstacle_get(int i, float *x, float *y);
 int   sim_write_replay(const char *path, const char *summary, const char *result_json);     /* 二维回放页（独立 HTML） */

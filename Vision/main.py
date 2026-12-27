@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ================================================================
-#  工创赛·智能搬运  视觉终端 v10.1（v10 最小修复版）
+#  工创赛·智能搬运  视觉终端 v10.2（主控协议兼容版）
 #  适配：OpenMV4 H7 Plus / v5.0 固件（csi 模块）
 #
 #  串口：UART3   P4 = TX  →  STM32 PB11
@@ -25,7 +25,7 @@
 #      $HB,<m>,<fps>               心跳（每 500ms）
 #      $QR,<任务码>                 二维码
 #      $TT,<色>,<稳>,<dx>,<dy>      转盘物料
-#      $RING,<found>,<dx>,<dy>[,<dth>]   圆环（dth 可选）
+#      $RING,<found>,<dx>,<dy>[,<dth>[,<num>]]   圆环（dth/环号可选）
 #      $CENTER,<found>,<dx>,<dy>    转盘盘心（主控暂不解析）
 #      $VER,<版本>,<日期>           开机一次
 # ================================================================
@@ -41,7 +41,7 @@ from pyb import LED
 from image import SEARCH_EX
 
 
-VERSION = "v10.1"
+VERSION = "v10.2"
 BUILD = "2026-12-27"
 
 print("")
@@ -963,10 +963,20 @@ def task_ring(img):
     dx, dy = to_mm(cx, cy, kind)
     dth, dth_ok = find_dth(img)
 
-    if dth_ok:
-        send("$RING,1,%.1f,%.1f,%.1f" % (dx, dy, dth))
+    # 主控兼容：无环号时只发 4 字段；有环号而 dth 关闭时补 0 占位，
+    # 让第 6 字段始终是环号，不能把环号误当成第 5 字段 dth。
+    if dth_ok and num:
+        send("$RING,1,%.1f,%.1f,%.1f,%d" % (dx, dy, dth, num))
         vprint("RING dx=%.1f dy=%.1f r=%d num=%d dth=%.1f"
                % (dx, dy, r, num, dth))
+    elif dth_ok:
+        vprint("RING dx=%.1f dy=%.1f r=%d num=%d dth=%.1f"
+               % (dx, dy, r, num, dth))
+        send("$RING,1,%.1f,%.1f,%.1f" % (dx, dy, dth))
+    elif num:
+        send("$RING,1,%.1f,%.1f,0,%d" % (dx, dy, num))
+        vprint("RING dx=%.1f dy=%.1f r=%d num=%d dth=off"
+               % (dx, dy, r, num))
     else:
         send("$RING,1,%.1f,%.1f" % (dx, dy))
         vprint("RING dx=%.1f dy=%.1f r=%d raw=%d num=%d hist=%s"

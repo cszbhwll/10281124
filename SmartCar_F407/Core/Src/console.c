@@ -85,6 +85,7 @@ static bool s_test_active;
 static int s_last_arm_result = -1;
 static bool s_last_sequence;
 static unsigned s_completed;
+static int s_match_zone = 1;
 #endif
 
 void console_poll(void)
@@ -151,7 +152,7 @@ static void help(void)
     LOG("acycle demo         桌面空载演示一次，结束停在放料上方；运行中可用 stop");
     LOG("acycle box <1~3>    从地面示教点夹取，送到指定盒子");
     LOG("acycle unbox <1~3>  从指定盒子夹取，放回地面示教点");
-    LOG("板载按键            KEY0 桌面演示，KEY1 归位，KEY2 停止");
+    LOG("板载按键            KEY0 工位就绪后一键race(空表为桌面演示)，WK_UP 切启停区，KEY1 归位，KEY2 停止");
     LOG("acycle dry|load     固定位置取放一次（须先标定）");
     LOG("astatus             读取最近一次取放结果和停在哪一步");
     LOG("saxis <1~5>         只读单轴位置、舵机内限位和力矩");
@@ -326,18 +327,43 @@ static void run_arm_home(void)
     if (r == ARM_CYCLE_OK) LOG("归位完成：已到示教归位点");
     else LOG("归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
 }
+
+static void run_match_from_key(void)
+{
+    char zone[4];
+    char *argv[] = { "race", zone };
+    snprintf(zone, sizeof zone, "%d", s_match_zone);
+    s_test_active = true;
+    s_last_sequence = false;
+    LOG("KEY0：四工位已就绪，一键启动 race %d（WK_UP 切区，KEY2 停止）", s_match_zone);
+    integrated_command(2, argv);
+    s_test_active = false;
+    sys_key_resync(PORT_KEY_START);
+    sys_key_resync(PORT_KEY_ZONE);
+    sys_key_resync(PORT_KEY_WKUP);
+}
 #endif
 
 void console_poll_arm_buttons(void)
 {
 #if SERVO_TEST_MODE
+    bool zone_sel = sys_key_pressed(PORT_KEY_WKUP);
     bool start = sys_key_pressed(PORT_KEY_START), home = sys_key_pressed(PORT_KEY_ZONE);
+    if (zone_sel && !s_pending && !s_test_active && !port_key_down(PORT_KEY_AUX)) {
+        s_match_zone = s_match_zone == 1 ? 2 : 1;
+        char ready[20];
+        snprintf(ready, sizeof ready, "READY Z%d", s_match_zone);
+        display_finish(ready, 0);
+        LOG("待机：WK_UP 选择启停区 = %d（KEY0 一键启动）", s_match_zone);
+        return;
+    }
     if ((!start && !home) || s_pending || s_test_active || port_key_down(PORT_KEY_AUX)) return;
     display_cancel_action();
     sys_set_abort(false);
     if (home) run_arm_home();
+    else if (integrated_stations_ready()) run_match_from_key();
     else {
-        LOG("KEY0：开始桌面空载演示");
+        LOG("KEY0：工位未示教，运行桌面空载演示");
         run_arm_cycle(true, true, 0, false);
     }
 #endif

@@ -12,7 +12,12 @@ static uint32_t s_err;
 
 static int wr(uint8_t reg, const uint8_t *d, uint16_t n)
 {
-    int r = port_i2c_write(MOTOR_DRV_I2C_ADDR, reg, d, n);
+    int r = -1;
+    for (unsigned retry = 0; retry <= MOTOR_DRV_IO_RETRIES; ++retry) {
+        if (retry) sys_wait_ms(2);
+        r = port_i2c_write(MOTOR_DRV_I2C_ADDR, reg, d, n);
+        if (!r) return 0;
+    }
     if (r) s_err++;
     return r;
 }
@@ -74,7 +79,13 @@ int motor_drv_set_pwm(const int8_t pwm[4])
 int motor_drv_read_counts(int32_t cnt[4])
 {
     uint8_t b[16];
-    if (port_i2c_read(MOTOR_DRV_I2C_ADDR, MDRV_REG_ENC_TOTAL, b, 16)) { s_err++; return -1; }
+    int rc = -1;
+    for (unsigned retry = 0; retry <= MOTOR_DRV_IO_RETRIES; ++retry) {
+        if (retry) sys_wait_ms(2);
+        rc = port_i2c_read(MOTOR_DRV_I2C_ADDR, MDRV_REG_ENC_TOTAL, b, 16);
+        if (!rc) break;
+    }
+    if (rc) { s_err++; return -1; }
     for (int i = 0; i < 4; i++) {
         uint32_t u = (uint32_t)b[4 * i] | ((uint32_t)b[4 * i + 1] << 8) |
                      ((uint32_t)b[4 * i + 2] << 16) | ((uint32_t)b[4 * i + 3] << 24);
@@ -86,7 +97,13 @@ int motor_drv_read_counts(int32_t cnt[4])
 int motor_drv_read_battery_mv(uint16_t *mv)
 {
     uint8_t b[2];
-    if (port_i2c_read(MOTOR_DRV_I2C_ADDR, MDRV_REG_BATTERY, b, 2)) { s_err++; return -1; }
+    int rc = -1;
+    for (unsigned retry = 0; retry <= MOTOR_DRV_IO_RETRIES; ++retry) {
+        if (retry) sys_wait_ms(2);
+        rc = port_i2c_read(MOTOR_DRV_I2C_ADDR, MDRV_REG_BATTERY, b, 2);
+        if (!rc) break;
+    }
+    if (rc) { s_err++; return -1; }
     *mv = (uint16_t)(b[0] | (b[1] << 8));
     return 0;
 }
