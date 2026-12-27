@@ -1,0 +1,116 @@
+[  0.000] > start
+[  0.000] start: 顺序 123，确认归位
+[  0.090] start: 1/6 1 号盒接收地面物料
+[  0.100] acycle demo: home before start
+[  0.110] acycle: no home route at yaw=1760 shoulder=3142 elbow=1196 wrist=372
+[  0.196] home: move arm to pick above
+[  0.200] [屏幕] ---+---+ | ---+--- | G0 P0 | BOOT
+[  1.061] acycle: 1/8 open grip_target=400
+[  1.071] acycle: gripper already open (pos=400)
+[  1.071] acycle: 2/8 pick descend
+[  1.434] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2147,2310,310)
+[  3.336] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[  3.336] acycle: 4/8 lift
+[  3.948] acycle: 5/8 transfer
+[  4.884] acycle: retract at pick side
+[  5.429] acycle: yaw 1/1 -> 713
+[  6.522] acycle: extend at place side
+[  6.578] acycle: 6/8 place descend
+[  6.630] acycle: ID 4 feedback restored, first status=-1
+[  6.975] acycle: 7/8 release grip_target=400
+[ 10.167] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 10.167] acycle: 8/8 retract
+[ 10.553] start: 2/6 1 号盒送回地面
+[ 10.563] acycle demo: home before start
+[ 10.663] acycle: 1/8 open grip_target=400
+[ 10.673] acycle: gripper already open (pos=400)
+[ 10.673] acycle: 2/8 pick descend
+[ 11.055] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2182,2431,354)
+[ 12.957] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[ 12.957] acycle: 4/8 lift
+[ 13.500] acycle: 5/8 transfer
+[ 13.650] acycle: retract at pick side
+[ 14.195] acycle: yaw 1/1 -> 1757
+[ 15.288] acycle: place-side extend waypoint
+[ 16.477] acycle: extend at place side
+[ 17.091] acycle: 6/8 place descend
+[ 17.452] acycle: 7/8 release grip_target=400
+[ 20.644] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 20.644] acycle: 8/8 retract
+[ 21.007] start: 3/6 2 号盒接收地面物料
+[ 21.017] acycle demo: home before start
+[ 21.117] acycle: 1/8 open grip_target=400
+[ 21.127] acycle: gripper already open (pos=400)
+[ 21.127] acycle: 2/8 pick descend
+[ 21.486] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2147,2310,310)
+[ 23.388] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[ 23.388] acycle: 4/8 lift
+[ 24.000] acycle: 5/8 transfer
+[ 24.936] acycle: retract at pick side
+[ 25.481] acycle: yaw 1/1 -> 238
+[ 27.011] acycle: extend at place side
+[ 27.067] acycle: 6/8 place descend
+[ 27.934] acycle: 7/8 release grip_target=400
+[ 31.126] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 31.126] acycle: 8/8 retract
+[ 31.997] start: 4/6 2 号盒送回地面
+[ 32.007] acycle demo: home before start
+[ 32.107] acycle: 1/8 open grip_target=400
+[ 32.117] acycle: gripper already open (pos=400)
+[ 32.117] acycle: 2/8 pick descend
+[ 32.984] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2187,2291,401)
+[ 34.886] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[ 34.886] acycle: 4/8 lift
+[ 35.406] acycle: 5/8 transfer
+[ 36.246] acycle: retract at pick side
+[ 36.791] acycle: yaw 1/1 -> 1757
+[ 38.321] acycle: place-side extend waypoint
+[ 39.510] acycle: extend at place side
+[ 40.124] acycle: 6/8 place descend
+[ 40.485] acycle: 7/8 release grip_target=400
+[ 43.677] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 43.677] acycle: 8/8 retract
+[ 44.040] start: 5/6 3 号盒接收地面物料
+[ 44.050] acycle demo: home before start
+[ 44.150] acycle: 1/8 open grip_target=400
+[ 44.160] acycle: gripper already open (pos=400)
+[ 44.160] acycle: 2/8 pick descend
+[ 44.519] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2147,2310,310)
+[ 46.421] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[ 46.421] acycle: 4/8 lift
+[ 47.033] acycle: 5/8 transfer
+[ 47.969] acycle: retract at pick side
+[ 48.514] acycle: yaw 1/1 -> 3839
+[ 50.598] acycle: extend at place side
+[ 50.654] acycle: 6/8 place descend
+[ 51.015] acycle: 7/8 release grip_target=400
+[ 54.207] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 54.207] acycle: 8/8 retract
+[ 54.572] start: 6/6 3 号盒送回地面
+[ 54.582] acycle demo: home before start
+[ 54.682] acycle: 1/8 open grip_target=400
+[ 54.692] acycle: gripper already open (pos=400)
+[ 54.692] acycle: 2/8 pick descend
+[ 55.053] acycle: 3/8 close grip_target=750
+    [模拟] 空夹：夹持点(2062,2283,350)
+[ 56.955] acycle: close settled grip_target=750 actual=715 load=555 temp=23 moving=0
+[ 56.955] acycle: 4/8 lift
+[ 57.498] acycle: 5/8 transfer
+[ 57.625] acycle: retract at pick side
+[ 58.170] acycle: yaw 1/1 -> 1757
+[ 60.254] acycle: place-side extend waypoint
+[ 61.443] acycle: extend at place side
+[ 62.057] acycle: 6/8 place descend
+[ 62.418] acycle: 7/8 release grip_target=400
+[ 65.610] acycle: release settled grip_target=400 actual=400 load=0 temp=23 moving=0
+[ 65.610] acycle: 8/8 retract
+[ 65.973] start: 最后归位
+[ 66.139] home: waypoint 1 yaw=1757
+[ 66.753] home: waypoint 0 yaw=1760
+[ 67.277] start: 6/6 取放动作完成，已归位
+PASS sequence case 0: close=6 open=6 time=67277 ms

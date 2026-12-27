@@ -1,0 +1,7 @@
+PASS KEY0 held at boot stays idle
+PASS new KEY0 press runs full demo
+PASS KEY0 held during demo does not queue a second run
+PASS KEY2 interrupts a moving demo
+PASS KEY2 stops transfer while the gripper keeps holding
+PASS KEY2 held inhibits KEY0 and releasing it does not start
+PASS KEY1 homes off-route without running a pick cycle

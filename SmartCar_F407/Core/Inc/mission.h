@@ -6,6 +6,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include "robot_config.h"
 #include "arm.h"
 #include "vision.h"
 
@@ -42,5 +43,10 @@ typedef struct {
 /* 使用已停车的转盘工作位。只算坐标和旧模型可达性，不向舵机或底盘发指令。 */
 tt_pick_result_t mission_plan_turntable_pick(int wanted_color, tt_pick_plan_t *plan);
 const char *mission_turntable_pick_reason(tt_pick_result_t result);
+
+#if SERVO_TEST_MODE
+/* One workpiece, three ground-box-ground round trips. */
+arm_cycle_result_t mission_arm_sequence(const char *order, unsigned *completed);
+#endif
 
 #endif

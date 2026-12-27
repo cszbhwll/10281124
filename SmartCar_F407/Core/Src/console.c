@@ -80,6 +80,8 @@ static bool s_pending;
 static bool s_test_active;
 #if SERVO_TEST_MODE
 static int s_last_arm_result = -1;
+static bool s_last_sequence;
+static unsigned s_completed;
 #endif
 
 void console_poll(void)
@@ -91,6 +93,7 @@ void console_poll(void)
             s_buf[s_len] = 0;
             s_len = 0;
             if (strcmp(s_buf, "stop") == 0 || strcmp(s_buf, "s") == 0) {   /* 急停：立即生效 */
+                s_pending = false;  /* stop also cancels a queued start */
                 sys_set_abort(true);
                 LOG("急停！输入任意命令解除");
                 continue;
@@ -127,6 +130,7 @@ static void help(void)
     LOG("sfree <ID>          该 ST3215 卸力（可以用手掰）；sfree g 夹爪卸力");
     LOG("sfree all           停稳并托住机械臂后，让五个舵机卸力并逐个确认");
 #if SERVO_TEST_MODE
+    LOG("start [123]         一块物料依次往返三个盒子，最后归位。例：start 312");
     LOG("acycle demo         桌面空载演示一次，结束停在放料上方；运行中可用 stop");
     LOG("acycle box <1~3>    从地面示教点夹取，送到指定盒子");
     LOG("acycle unbox <1~3>  从指定盒子夹取，放回地面示教点");
@@ -220,6 +224,7 @@ static void run_arm_cycle(bool demo, bool dry, unsigned box, bool to_ground)
     s_test_active = true;
     if (demo) port_led(0, true);
     arm_cycle_result_t result = demo ? arm_cycle_demo_run(&plan) : arm_cycle_run(&plan, dry);
+    s_last_sequence = false;
     s_last_arm_result = (int)result;
     if (demo) port_led(0, false);
     /* 运行中按过或一直按住的 KEY0 不排队，必须松开后重新按。 */
@@ -249,9 +254,27 @@ static void run_arm_cycle(bool demo, bool dry, unsigned box, bool to_ground)
             [ARM_CYCLE_AXIS_LOAD] = "关节输出过高",
             [ARM_CYCLE_AXIS_HOT] = "关节温度仍高，已停止动作"
         };
-        if (demo) LOG("桌面演示已停止：%s；步骤 %s", why[result], arm_cycle_last_stage());
+        if (box) LOG("%u 号盒取放已停止：%s；步骤 %s", box, why[result], arm_cycle_last_stage());
+        else if (demo) LOG("桌面演示已停止：%s；步骤 %s", why[result], arm_cycle_last_stage());
         else LOG("单次取放已中止：%s；检查各轴位置与支撑后再操作", why[result]);
     }
+}
+
+static void run_arm_sequence(const char *order)
+{
+    if (port_key_down(PORT_KEY_AUX)) { LOG("KEY2 正按下，未启动"); return; }
+    s_test_active = true;
+    s_last_sequence = true;
+    port_led(0, true);
+    s_last_arm_result = mission_arm_sequence(order, &s_completed);
+    port_led(0, false);
+    sys_key_resync(PORT_KEY_START);
+    sys_key_resync(PORT_KEY_ZONE);
+    s_test_active = false;
+    if (s_last_arm_result == ARM_CYCLE_OK) LOG("start: 6/6 取放动作完成，已归位");
+    else if (s_last_arm_result == ARM_CYCLE_BAD_PLAN && !s_completed)
+        LOG("start: 请检查点位和盒号顺序，1、2、3 各用一次");
+    else LOG("start: 已停止，已完成 %u/6 段，结果 %d，步骤 %s", s_completed, s_last_arm_result, arm_cycle_last_stage());
 }
 
 static void run_arm_home(void)
@@ -261,6 +284,7 @@ static void run_arm_home(void)
     port_led(0, true);
     arm_cycle_result_t r = arm_cycle_home_key(&plan);
     port_led(0, false);
+    s_last_sequence = false;
     s_last_arm_result = r;
     sys_key_resync(PORT_KEY_START);
     sys_key_resync(PORT_KEY_ZONE);
@@ -328,7 +352,7 @@ static void execute(char *line)
     if (strcmp(c, "help") && strcmp(c, "?") && strcmp(c, "sscan") &&
         strcmp(c, "sping") && strcmp(c, "sread") && strcmp(c, "snudge") &&
         strcmp(c, "sfree") && strcmp(c, "scal") && strcmp(c, "sid") &&
-        strcmp(c, "sprobe") && strcmp(c, "sbaud") && strcmp(c, "acycle") && strcmp(c, "astatus") &&
+        strcmp(c, "start") && strcmp(c, "sprobe") && strcmp(c, "sbaud") && strcmp(c, "acycle") && strcmp(c, "astatus") &&
         strcmp(c, "saxis") && strcmp(c, "smove") && strcmp(c, "vcheck") && strcmp(c, "ahome")) {
         LOG("舵机测试模式：开放舵机调试、桌面演示、已标定的单次取放和 vcheck；底盘动作已禁用");
         return;
@@ -344,6 +368,10 @@ static void execute(char *line)
         cmd_vcheck(a[1][0] - '0');
     }
 #if SERVO_TEST_MODE
+    else if (!strcmp(c, "start")) {
+        if (n > 2) LOG("usage: start [123]");
+        else run_arm_sequence(n == 2 ? a[1] : "123");
+    }
     else if (!strcmp(c, "ahome") && n == 1) {
         if (!port_key_down(PORT_KEY_AUX)) run_arm_home();
     }
@@ -367,6 +395,7 @@ static void execute(char *line)
             id, motion.pos, lo, hi, torque, motion.load_raw, motion.temperature, motion.moving);
     }
     else if (!strcmp(c, "astatus")) {
+        if (s_last_sequence) LOG("start: 已完成 %u/6 段", s_completed);
         LOG("ARM RESULT %d stage=%s", s_last_arm_result, arm_cycle_last_stage());
     }
     else if (!strcmp(c, "smove")) {

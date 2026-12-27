@@ -690,6 +690,62 @@ static unsigned run_ground_repick_tests(void)
     return failed;
 }
 
+#if SERVO_TEST_MODE
+static int run_arm_sequence_tests(bool preview)
+{
+    const sim_cfg_t cfg = { .verbose = preview, .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    const arm_cycle_plan_t home = arm_calibrated_home_plan();
+    static const char *const cmds[] = {
+        "start", "start 132", "start 213", "start 231", "start 312", "start 321",
+        "start 112", "start 1234", "start 12", "start 123 extra", "start\r\nstop",
+        "start", "start", "start", "start"
+    };
+    int failed = 0;
+    for (unsigned k = 0; k < (preview ? 1u : sizeof cmds / sizeof cmds[0]); ++k) {
+        sim_init(&cfg);
+        sim_keys_reset();
+        if (k == 11) sim_key_down_between(PORT_KEY_AUX, 1400, 1700);
+        sys_init();
+        sys_set_abort(false);
+        sim_arm_fixture(&home, false);
+        sim_arm_grip_contact_at(715);
+        if (k == 12) sim_arm_fault(SIM_ARM_OFFLINE, SERVO_ID_ELBOW, 0);
+        if (k >= 13) sim_arm_elbow_bias_at(1117, k == 13 ? -9 : -10);
+        sim_console_feed(cmds[k]);
+        sim_console_feed("\r\n");
+        console_poll();
+        bool ran = console_execute_pending();
+        bool ok = !console_execute_pending();
+        unsigned closed = 0, opened = 0;
+        int grip, last = GRIP_RAW_OPEN;
+        arm_cycle_pose_t pose;
+        const char *order = k >= 1 && k <= 5 ? cmds[k]+6 : "123";
+        for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i) {
+            bool close = grip == GRIP_RAW_CLOSE && last != grip;
+            bool open = grip == GRIP_RAW_OPEN && last != grip;
+            last = grip;
+            if (!close && !open) continue;
+            unsigned leg = close ? closed++ : opened++;
+            if (leg >= 6) { ok = false; break; }
+            arm_cycle_plan_t plan;
+            arm_cycle_configured_box_plan(order[leg/2]-'0', leg%2, &plan);
+            const arm_cycle_pose_t *want = close ? &plan.pick : &plan.place;
+            for (int j=0; j<4; ++j) ok &= pose.raw[j] == want->raw[j];
+        }
+        if (k < 6 || k == 13)
+            ok &= ran && closed == 6 && opened == 6 && cycle_pose_reached(&home.pick_above, home.grip_open, false);
+        else if (k == 11) ok &= sys_aborted() && sys_now() < 1700 && !opened;
+        else if (k == 14) ok &= closed == 1 && !opened;
+        else ok &= sim_arm_write_count() == 0;
+        printf("%s sequence case %u: close=%u open=%u time=%lu ms\n",
+               ok ? "PASS" : "FAIL", k, closed, opened, (unsigned long)sys_now());
+        if (!ok) ++failed;
+    }
+    sim_keys_reset();
+    return failed ? 1 : 0;
+}
+#endif
+
 static unsigned run_arm_free_all_tests(void)
 {
     const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
@@ -1032,7 +1088,8 @@ static int run_arm_button_tests(void)
     sim_arm_fixture(&off_route, false);
     sys_wait_ms(55);
     console_poll_arm_buttons();
-    pass = sim_arm_write_count() > 0 && cycle_at_pose(&p.pick_above, 772);
+    const arm_cycle_pose_t key_home = { ARM_HOME_RAW };
+    pass = sim_arm_write_count() > 0 && cycle_at_pose(&key_home, 772);
     printf("%s KEY1 homes off-route without running a pick cycle\n", pass ? "PASS" : "FAIL");
     if (!pass) failed++;
     sim_keys_reset();
@@ -1043,6 +1100,8 @@ static int run_arm_button_tests(void)
 static int sim_main_body(int argc, char **argv)
 {
 #if SERVO_TEST_MODE
+    if (argc > 1 && strcmp(argv[1], "--arm-sequence") == 0) return run_arm_sequence_tests(false);
+    if (argc > 1 && strcmp(argv[1], "--arm-start") == 0) return run_arm_sequence_tests(true);
     if (argc > 1 && strcmp(argv[1], "--arm-buttons") == 0) return run_arm_button_tests();
 #endif
     if (argc > 1 && strcmp(argv[1], "--arm-demo") == 0) return run_arm_demo_tests(true) ? 1 : 0;

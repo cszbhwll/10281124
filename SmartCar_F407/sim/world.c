@@ -55,6 +55,7 @@ static int s_arm_grip_contact_raw;
 static bool s_arm_drop_loaded_grip_read;
 static int s_arm_lift_grip_limit, s_arm_lift_shoulder, s_arm_lift_grip_output;
 static uint8_t s_arm_grip_temp;
+static int elbow_bias_goal, elbow_bias;
 static int s_arm_pitch_bias_goal, s_arm_pitch_bias;
 static struct { int target, grip_command; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
 static unsigned s_arm_yaw_count;
@@ -234,6 +235,7 @@ void sim_init(const sim_cfg_t *cfg)
     s_arm_drop_loaded_grip_read = false;
     s_arm_lift_grip_limit = 0;
     s_arm_grip_temp = 23;
+    elbow_bias = 0;
     s_arm_pitch_bias = 0;
     s_arm_yaw_count = 0;
     s_arm_release_seen = false;
@@ -332,6 +334,7 @@ void sim_arm_grip_bias(int opening, int closing)
 }
 int sim_arm_first_grip_move(void) { return s_arm_first_grip_move; }
 void sim_arm_grip_temperature(uint8_t celsius) { s_arm_grip_temp = celsius; }
+void sim_arm_elbow_bias_at(int goal, int counts) { elbow_bias_goal = goal; elbow_bias = counts; }
 void sim_arm_pitch_bias_at(int goal, int counts) { s_arm_pitch_bias_goal = goal; s_arm_pitch_bias = counts; }
 
 bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before)
@@ -575,6 +578,7 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 s_arm_yaw_trace[i].before.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
             }
             sv->goal = target;
+            if (id == SERVO_ID_ELBOW && target == elbow_bias_goal) sv->goal += elbow_bias;
             sv->speed = p[6] | (p[7] << 8);
         }
         if (scs && reg == 42) {

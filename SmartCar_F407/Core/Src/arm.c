@@ -829,6 +829,11 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
         if (ms > duration) duration = ms;
     }
 
+    /* Measured elbow settling error at the loaded intermediate lift: 9 ticks.
+       Both pickup/drop and the folded pose before turning keep their original limits. */
+    const bool lift_elbow = pose && p->use_box_lift && !yaw_only && holding_grip &&
+                            pose->raw[J_SHOULDER] == p->box_lift.raw[J_SHOULDER] &&
+                            pose->raw[J_ELBOW] == p->box_lift.raw[J_ELBOW];
     bool pending_yaw = p->demo_grip_feedback && yaw_only && dist[0] > ARM_CYCLE_YAW_COMMAND_SPAN;
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i)) || dist[i] == 0) continue;
@@ -878,6 +883,7 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
             if (i == C_GRIP && (holding_grip || (carrying && pose))) continue; /* 夹持状态已另行检查。 */
             int tol = cycle_tolerance(p, i);
+            if (lift_elbow && i == J_ELBOW && !now[i].moving) tol = 9;
             if (!pose && i == C_GRIP && grip == p->grip_open)
                 tol = ARM_CYCLE_GRIP_OPEN_TOL;
             if (closing_loaded && i == C_GRIP) {
@@ -900,7 +906,8 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
     } while ((uint32_t)(sys_now() - t0) < (uint32_t)duration + 1500u);
     if (p->demo_grip_feedback) {
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-            if (!now[i].moving && cycle_diff(now[i].pos, target[i]) <= cycle_tolerance(p, i)) continue;
+            int tol = lift_elbow && i == J_ELBOW ? 9 : cycle_tolerance(p, i);
+            if (!now[i].moving && cycle_diff(now[i].pos, target[i]) <= tol) continue;
             LOG("acycle: %s timeout ID %u target=%d actual=%d load=%u moving=%d",
                 s_cycle_stage, CYCLE_SERVO[i].id, target[i], now[i].pos,
                 now[i].load_raw & 1023u, now[i].moving);

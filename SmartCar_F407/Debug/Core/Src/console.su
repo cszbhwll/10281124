@@ -7,8 +7,8 @@
 ../Core/Src/console.c:108:13:help	8	static
 ../Core/Src/console.c:155:13:cmd_wheel	24	static
 ../Core/Src/console.c:175:13:cmd_vcheck	88	static
-../Core/Src/console.c:206:13:run_arm_cycle	400	static
-../Core/Src/console.c:257:13:run_arm_home	208	static
+../Core/Src/console.c:206:13:run_arm_cycle	440	static
+../Core/Src/console.c:257:13:run_arm_home	224	static
 ../Core/Src/console.c:273:6:console_poll_arm_buttons	16	static
 ../Core/Src/console.c:287:13:cmd_servo_free_all	32	static
 ../Core/Src/console.c:318:13:execute	696	static

@@ -1,0 +1,19 @@
+PASS no frame         blocked (code=1 expected=1)
+PASS center           target=(197,-45,90) mm
+PASS left 20 mm       target=(197,-25,90) mm
+PASS right 20 mm      target=(197,-65,90) mm
+PASS forward 20 mm    target=(217,-45,90) mm
+PASS camera checksum  target=(197,-45,90) mm
+PASS no object        blocked (code=4 expected=4)
+PASS moving           blocked (code=5 expected=5)
+PASS wrong color      blocked (code=6 expected=6)
+PASS stale            blocked (code=3 expected=3)
+PASS bad numeric      blocked (code=2 expected=2)
+PASS nonfinite        blocked (code=2 expected=2)
+PASS missing field    blocked (code=2 expected=2)
+PASS bad checksum     blocked (code=2 expected=2)
+PASS oversize         blocked (code=2 expected=2)
+PASS offset limit     blocked (code=7 expected=7)
+PASS unreachable      blocked (code=8 expected=8)
+PASS mode reset       blocked (code=1 expected=1)
+vision-link: 18/18 passed

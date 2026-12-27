@@ -27,6 +27,42 @@
 #include <string.h>
 #include <stdio.h>
 
+#if SERVO_TEST_MODE
+arm_cycle_result_t mission_arm_sequence(const char *order, unsigned *completed)
+{
+    if (!completed) return ARM_CYCLE_BAD_PLAN;
+    *completed = 0;
+    if (!order || strlen(order) != 3) return ARM_CYCLE_BAD_PLAN;
+    unsigned seen = 0;
+    for (unsigned i = 0; i < 3; ++i) {
+        if (order[i] < '1' || order[i] > '3') return ARM_CYCLE_BAD_PLAN;
+        seen |= 1u << (order[i] - '1');
+    }
+    if (seen != 7) return ARM_CYCLE_BAD_PLAN;
+    if (sys_aborted()) return ARM_CYCLE_STOPPED;
+
+    /* Accept taught starts only. Never go home between consecutive legs. */
+    const arm_cycle_plan_t home = arm_calibrated_home_plan();
+    LOG("start: 顺序 %s，确认归位", order);
+    arm_cycle_result_t rc = arm_cycle_demo_home(&home);
+    if (rc != ARM_CYCLE_OK) return rc;
+    for (unsigned step = 0; step < 6; ++step) {
+        if (sys_aborted()) return ARM_CYCLE_STOPPED;
+        const unsigned box = (unsigned)(order[step / 2] - '0');
+        const bool back = (step & 1u) != 0;
+        arm_cycle_plan_t plan;
+        if (!arm_cycle_configured_box_plan(box, back, &plan)) return ARM_CYCLE_BAD_PLAN;
+        LOG("start: %u/6 %u 号盒%s", step + 1, box, back ? "送回地面" : "接收地面物料");
+        rc = arm_cycle_demo_run(&plan);
+        if (rc != ARM_CYCLE_OK) return rc;
+        *completed = step + 1;
+    }
+    if (sys_aborted()) return ARM_CYCLE_STOPPED;
+    LOG("start: 最后归位");
+    return arm_cycle_demo_home(&home);
+}
+#endif
+
 static task_t           T;
 static mission_result_t *R;
 static int              s_zone;

@@ -64,6 +64,7 @@ bool sim_arm_last_release_pose(arm_cycle_pose_t *pose);
 void sim_arm_grip_bias(int opening, int closing);  /* 两个方向各自少走的格数 */
 int sim_arm_first_grip_move(void);
 void sim_arm_grip_temperature(uint8_t celsius);
+void sim_arm_elbow_bias_at(int goal, int counts);
 void sim_arm_pitch_bias_at(int goal, int counts);
 bool sim_arm_yaw_command(unsigned i, int *target, arm_cycle_pose_t *before);
 int sim_arm_grip_command_at_yaw(unsigned i);

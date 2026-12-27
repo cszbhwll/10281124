@@ -7,6 +7,9 @@ rem  每次改完单片机代码（或 robot_config.h 里的参数），双击这个文件即可
 rem  带参数 batch 运行（批量测试.bat 就是这样调用的）：编译后跑批量测试
 rem ============================================================
 set "MODE=%~1"
+set "ARM_MODE=0"
+if /i "%MODE%"=="arm-start" set "ARM_MODE=1"
+if /i "%MODE%"=="arm-sequence" set "ARM_MODE=1"
 
 if exist "%~dp0w64devkit\bin\gcc.exe" set "PATH=%~dp0w64devkit\bin;%PATH%"
 if exist "C:\w64devkit\bin\gcc.exe" set "PATH=C:\w64devkit\bin;%PATH%"
@@ -16,6 +19,7 @@ if errorlevel 1 goto no_gcc
 set SRC=..\Core\Src\imu_mpu6050.c ..\Core\Src\sys.c ..\Core\Src\field.c ..\Core\Src\motor_drv.c ..\Core\Src\chassis.c ..\Core\Src\nav.c ..\Core\Src\bus_servo.c ..\Core\Src\arm.c ..\Core\Src\vision.c ..\Core\Src\display.c ..\Core\Src\task_code.c ..\Core\Src\mission.c ..\Core\Src\console.c ..\Core\Src\obstacle.c ..\Core\Src\tof_vl53l0x.c world.c port_sim.c sim_main.c
 echo 正在编译（用的是 ..\Core\Src 里的最新代码）……
 if not exist build mkdir build
+if "%ARM_MODE%"=="1" goto compile
 if /i "%MODE%"=="arm-cycle" goto compile
 if /i "%MODE%"=="arm-demo" goto compile
 if /i "%MODE%"=="vision-link" goto compile
@@ -26,7 +30,7 @@ del /q build\*.exe >nul 2>nul
 :compile
 set OUT=build\sim_%RANDOM%%RANDOM%.exe
 rem 编译器的输出先存进 build\gcc_output.txt（每个文件只报第一处错误，免得刷屏把真正的错误顶上去）
-gcc -std=c99 -O2 -Wall -Wno-unused-parameter -fmax-errors=1 -D_DEFAULT_SOURCE -DSERVO_TEST_MODE=0 -DUSE_MPU6050=0 -DSIM_HAS_IMU -DSIM_HAS_TOF -I..\Core\Inc -I. -o %OUT% %SRC% -lm -lshell32 > build\gcc_output.txt 2>&1
+gcc -std=c99 -O2 -Wall -Wno-unused-parameter -fmax-errors=1 -D_DEFAULT_SOURCE -DSERVO_TEST_MODE=%ARM_MODE% -DUSE_MPU6050=0 -DSIM_HAS_IMU -DSIM_HAS_TOF -I..\Core\Inc -I. -o %OUT% %SRC% -lm -lshell32 > build\gcc_output.txt 2>&1
 if errorlevel 1 goto build_fail
 set LOGSIZE=0
 for %%A in ("build\gcc_output.txt") do set LOGSIZE=%%~zA
@@ -37,6 +41,7 @@ echo ------------------------------------------------------------
 call :show_file build\gcc_output.txt
 echo ------------------------------------------------------------
 :build_ok
+if "%ARM_MODE%"=="1" goto run_arm_sequence
 if /i "%MODE%"=="arm-cycle" goto run_arm_cycle
 if /i "%MODE%"=="arm-demo" goto run_arm_demo
 if /i "%MODE%"=="vision-link" goto run_vision_link
@@ -47,6 +52,10 @@ if /i "%MODE%"=="batch" goto run_batch
 echo.
 %OUT% --from-bat
 exit /b 0
+
+:run_arm_sequence
+%OUT% --%MODE%
+exit /b %ERRORLEVEL%
 
 :run_arm_cycle
 %OUT% --arm-cycle

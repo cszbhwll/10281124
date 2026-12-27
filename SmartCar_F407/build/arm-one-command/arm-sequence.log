@@ -1,0 +1,15 @@
+PASS sequence case 0: close=6 open=6 time=67277 ms
+PASS sequence case 1: close=6 open=6 time=67277 ms
+PASS sequence case 2: close=6 open=6 time=67254 ms
+PASS sequence case 3: close=6 open=6 time=67254 ms
+PASS sequence case 4: close=6 open=6 time=67277 ms
+PASS sequence case 5: close=6 open=6 time=67277 ms
+PASS sequence case 6: close=0 open=0 time=0 ms
+PASS sequence case 7: close=0 open=0 time=0 ms
+PASS sequence case 8: close=0 open=0 time=0 ms
+PASS sequence case 9: close=0 open=0 time=0 ms
+PASS sequence case 10: close=0 open=0 time=0 ms
+PASS sequence case 11: close=0 open=0 time=1421 ms
+PASS sequence case 12: close=0 open=0 time=11 ms
+PASS sequence case 13: close=6 open=6 time=67145 ms
+PASS sequence case 14: close=1 open=0 time=6314 ms
