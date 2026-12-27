@@ -46,7 +46,13 @@ bool vision_ping(void)
     s_idle_hb = false;
     port_uart_write(PORT_UART_VISION, msg, sizeof msg-1);
     uint32_t t = sys_now();
-    while (!s_idle_hb && !sys_aborted() && sys_now()-t < 1200) sys_poll();
+    for (unsigned attempt=0; attempt<2; ++attempt) {
+        while (!s_idle_hb && !sys_aborted() && sys_now()-t < 1200) sys_poll();
+        if (s_idle_hb || sys_aborted() || attempt) break;
+        vision_set_mode(VMODE_IDLE);
+        port_uart_write(PORT_UART_VISION, msg, sizeof msg-1);
+        t = sys_now();
+    }
     LOG("camera: %s", s_idle_hb ? "OpenMV heartbeat OK" : "no idle heartbeat");
     return s_idle_hb && !sys_aborted();
 }

@@ -43,21 +43,25 @@ void app_main(void)
     field_init();
     chassis_init();
     vision_init();
+    int home_error=0;
     display_init();
 
 #if SERVO_TEST_MODE
     motor_drv_init(); /* 上电置零。未接驱动板仍能独立调臂，行车命令会重新探测。 */
-    LOG("固件：SmartCar F407 Unified v1.1.1，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
+    LOG("固件：SmartCar F407 Unified v1.4.6，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
 #if ARM_CYCLE_DEMO_HOME_ON_BOOT
     LOG("==== 五轴联动：从已记录的路线或确认净空的姿态上电归位 ====");
     if (!port_key_down(PORT_KEY_AUX)) {
+        display_begin(0);
         display_set_status("HOME CHECK");
+        home_error=ARM_CYCLE_STOPPED;
         sys_wait_ms(1000);  /* 给舵机上电与通信留出时间，KEY2/stop 可取消 */
         if (!sys_aborted() && !port_key_down(PORT_KEY_AUX)) {
             const arm_cycle_plan_t plan = arm_calibrated_home_plan();
             port_led(0, true);
             arm_cycle_result_t r = arm_cycle_demo_home(&plan);
             port_led(0, false);
+            home_error=r;
             if (r == ARM_CYCLE_OK) LOG("上电归位：已在示教归位点");
             else LOG("上电归位未完成：结果 %d 步骤 %s", (int)r, arm_cycle_last_stage());
         }
@@ -79,7 +83,13 @@ void app_main(void)
 #endif
 
     int zone = 1;
+#if SERVO_TEST_MODE
+    if(home_error) display_arm_done(home_error,arm_cycle_last_stage());
+    else { display_finish("READY Z1",0); show_ready(zone); }
+#else
+    (void)home_error;
     show_ready(zone);
+#endif
 #if SERVO_TEST_MODE
     LOG("待机：start 只动臂，link/track/race 整车，help 说明。KEY0 桌面演示，KEY1 归位，KEY2 停止");
 #else

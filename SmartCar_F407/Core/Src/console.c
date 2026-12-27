@@ -5,6 +5,7 @@
  * 例如输入 "mot 1 20" 就能单独让 M1 通道转 2 秒，看是哪个轮子、往哪转。
  */
 #include "console.h"
+#include "display.h"
 #include "port.h"
 #include "sys.h"
 #include "motor_drv.h"
@@ -123,6 +124,7 @@ static void help(void)
 {
     LOG("---------- 调试命令 ----------");
 #if SERVO_TEST_MODE
+    LOG("lcdtest             LCD test / 5 s");
     integrated_help();
 #else
     LOG("i2c                 扫描 I2C 总线");
@@ -244,8 +246,13 @@ static void run_arm_cycle(bool demo, bool dry, unsigned box, bool to_ground)
     }
     s_test_active = true;
     if (demo) port_led(0, true);
+    display_begin(0);
+    display_set_status(box?"ARM":"DEMO");
+    if(box) display_note("BOX %u / %s",box,to_ground?"OUT":"IN");
     arm_cycle_result_t result = demo ? arm_cycle_demo_run(&plan) : arm_cycle_run(&plan, dry);
     s_last_sequence = false;
+    display_arm_done(result,arm_cycle_last_stage());
+    if(box && result==ARM_CYCLE_OK) display_set_counts(!to_ground,to_ground);
     s_last_arm_result = (int)result;
     if (demo) port_led(0, false);
     /* 运行中按过或一直按住的 KEY0 不排队，必须松开后重新按。 */
@@ -287,7 +294,10 @@ static void run_arm_sequence(const char *order)
     s_test_active = true;
     s_last_sequence = true;
     port_led(0, true);
+    display_begin(0);
+    display_set_status("home");
     s_last_arm_result = mission_arm_sequence(order, &s_completed);
+    display_arm_done(s_last_arm_result,arm_cycle_last_stage());
     port_led(0, false);
     sys_key_resync(PORT_KEY_START);
     sys_key_resync(PORT_KEY_ZONE);
@@ -303,7 +313,10 @@ static void run_arm_home(void)
     const arm_cycle_plan_t plan = arm_calibrated_home_plan();
     s_test_active = true;
     port_led(0, true);
+    display_begin(0);
+    display_set_status("home");
     arm_cycle_result_t r = arm_cycle_home_key(&plan);
+    display_arm_done(r,arm_cycle_last_stage());
     port_led(0, false);
     s_last_sequence = false;
     s_last_arm_result = r;
@@ -320,6 +333,7 @@ void console_poll_arm_buttons(void)
 #if SERVO_TEST_MODE
     bool start = sys_key_pressed(PORT_KEY_START), home = sys_key_pressed(PORT_KEY_ZONE);
     if ((!start && !home) || s_pending || s_test_active || port_key_down(PORT_KEY_AUX)) return;
+    display_cancel_action();
     sys_set_abort(false);
     if (home) run_arm_home();
     else {
@@ -369,7 +383,9 @@ static void execute(char *line)
     const char *c = a[0];
 #if SERVO_TEST_MODE
     s_test_active = true;
-    bool handled = integrated_command(n, a);
+    bool handled = n==1 && !strcmp(c,"lcdtest");
+    if(handled) display_test();
+    else handled = integrated_command(n, a);
     s_test_active = false;
     if (handled) {
         sys_key_resync(PORT_KEY_START);
@@ -450,6 +466,7 @@ static void execute(char *line)
                 s_test_active = false;
             }
         }
+        if(id==4) display_arm_done(result,"grip");
         LOG("SMOVE DONE id=%u result=%d pos=%d", id, (int)result, actual);
     }
     else if (!strcmp(c, "acycle")) {
@@ -744,8 +761,24 @@ static void execute(char *line)
 
 bool console_execute_pending(void)
 {
-    if (!s_pending) return false;
     char line[64];
+#if SERVO_TEST_MODE && defined(STM32F407xx)
+    const char *action=display_take_action(s_pending || s_test_active || port_key_down(PORT_KEY_AUX));
+    if(action){
+        snprintf(line,sizeof line,"%s",action);
+        LOG("Touch > %s",line);
+        sys_set_abort(false);
+        bool grip=!strncmp(line,"smove ",6);
+        if(grip){display_begin(0);display_set_status("ARM");}
+        execute(line);
+        display_action_end();
+        sys_key_resync(PORT_KEY_START);
+        sys_key_resync(PORT_KEY_ZONE);
+        return true;
+    }
+#endif
+    if (!s_pending) return false;
+    display_cancel_action();
     strcpy(line, s_cmd);
     s_pending = false;
     LOG("> %s", line);

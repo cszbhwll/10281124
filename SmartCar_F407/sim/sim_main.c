@@ -400,7 +400,7 @@ static int run_arm_demo_tests(bool verbose)
     sys_init();
     sys_set_abort(false);
     sim_arm_fixture(&plan, false);
-    const int contact = plan.grip_dry_close - 35; /* 新装配：750 合到实测的 715。 */
+    const int contact = plan.grip_dry_close - 35; /* Simulated contact 35 counts before target. */
     sim_arm_grip_contact_at(contact);
     result = arm_cycle_demo_run(&plan);
     /* 2026-11-23：OUTPUT_HIGH 由 800 放宽到 900，810 已落在允许带内，不再回退合爪目标。
@@ -613,7 +613,7 @@ static unsigned run_arm_box_tests(bool to_ground)
         }
         if (box == 1 && !to_ground) start.pick_above = arm_calibrated_home_plan().pick_above;
         sim_arm_fixture(&start, false);
-        sim_arm_grip_contact_at(715);
+        sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 35);
         arm_cycle_result_t result = arm_cycle_demo_run(&plan);
 
         int first_yaw = -1, last_yaw = -1, target;
@@ -681,7 +681,7 @@ static unsigned run_ground_repick_tests(void)
         sys_init();
         sys_set_abort(false);
         sim_arm_fixture(&drop, false);
-        sim_arm_grip_contact_at(715);
+        sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 35);
         bool ok = arm_cycle_demo_run(&drop) == ARM_CYCLE_OK &&
                   verify_lift_trace(drop.pick.raw[0], false);
         sim_arm_trace_reset();
@@ -710,7 +710,7 @@ static void car_reset(int zone, int camera, bool stall, unsigned stop_ms)
     display_init();
     arm_cycle_plan_t h = arm_calibrated_home_plan();
     sim_arm_fixture(&h,false);
-    sim_arm_grip_contact_at(715);
+    sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 35);
     sim_car_fixture(camera,stall,stop_ms);
 }
 
@@ -734,6 +734,58 @@ static unsigned run_car_tests(void)
     unsigned failed = 0;
     #define TEST(name,expr) do { bool pass = (expr); if (!pass) ++failed; \
         printf("%s %s\n", pass ? "PASS" : "FAIL",name); } while (0)
+    const int sag_cases[]={18,20,21,22,23,25,26,32,33,20};
+    for(unsigned j=0;j<sizeof sag_cases/sizeof sag_cases[0];j++){
+        car_reset(1,CAM_NORMAL,false,0);
+        arm_cycle_plan_t plan, from;
+        if(!arm_cycle_configured_box_plan(1,false,&plan))return 1;
+        from=plan;
+        from.pick_above=(arm_cycle_pose_t){{1671,3085,2232,196}};
+        sim_arm_fixture(&from,false);
+        sim_clearance_error(sag_cases[j],10,j==9);
+        arm_cycle_result_t rc=arm_cycle_demo_run(&plan);
+        printf("  sag=%d jam=%d result=%d stage=%s\n",sag_cases[j],j==9,rc,arm_cycle_last_stage());
+        TEST("wrist feedback recovery",j<8?rc==ARM_CYCLE_OK:rc!=ARM_CYCLE_OK);
+    }
+    for(int sag=20;sag<=32;sag+=12){
+        car_reset(1,CAM_NORMAL,false,0);
+        sim_clearance_error(sag,10,0);
+        unsigned legs=0;
+        arm_cycle_result_t rc=mission_arm_sequence("123",&legs);
+        printf("  sequence sag=%d rc=%d legs=%u stage=%s\n",sag,rc,legs,arm_cycle_last_stage());
+        TEST("six transfers under wrist sag",rc==ARM_CYCLE_OK && legs==6);
+        car_reset(1,CAM_NORMAL,false,0);
+        sim_clearance_error(sag,10,0);
+        TEST("link under wrist sag",issue("link 1","ok",2));
+    }
+    for(int bias=9;bias<=13;bias++){
+        car_reset(1,CAM_NORMAL,false,0);
+        arm_cycle_plan_t take;
+        if(!arm_cycle_configured_box_plan(1,false,&take))return 1;
+        sim_arm_fixture(&take,false);
+        sim_descent_error(bias);
+        arm_cycle_result_t r = arm_cycle_demo_run(&take);
+        printf("  descent bias=%d result=%d stage=%s\n",bias,r,arm_cycle_last_stage());
+        TEST("ground pick yaw tolerance",bias<=12 ? r==ARM_CYCLE_OK :
+            r==ARM_CYCLE_TIMEOUT && !strcmp(arm_cycle_last_stage(),"pick descend"));
+    }
+    car_reset(1,CAM_NORMAL,false,0);
+    arm_cycle_plan_t retry_plan=arm_calibrated_home_plan();
+    sim_miss_limits(2);
+    TEST("two missing replies recover",arm_check_plan(&retry_plan));
+    sim_miss_limits(15);
+    TEST("five missing devices, no writes",!arm_check_plan(&retry_plan) &&
+         !strcmp(arm_cycle_last_stage(),"OFF 12345") && !sim_arm_write_count());
+    for (int bias=11; bias<=13; ++bias) {
+        car_reset(1,CAM_NORMAL,false,0);
+        arm_cycle_plan_t h = arm_calibrated_home_plan(), start = h;
+        start.pick_above = h.place_above;
+        sim_arm_fixture(&start,false);
+        sim_yaw_error(bias);
+        arm_cycle_result_t result = arm_cycle_demo_home(&h);
+        printf("  yaw bias=%d result=%d\n",bias,result);
+        TEST("measured yaw recovery boundary",result == (bias<=12 ? ARM_CYCLE_OK : ARM_CYCLE_TIMEOUT));
+    }
     car_reset(1,CAM_NORMAL,false,0);
     TEST("missing calibration: no actuation",issue("race 1","failed",0) &&
          !sim_arm_write_count() && !sim_car_starts());
@@ -751,6 +803,17 @@ static unsigned run_car_tests(void)
     sim_encoder_noise(1);
     TEST("jog left: one count oscillation settles",issue("jog l 8 900","ok",0) && sim_time_ms()>1300);
     car_reset(1,CAM_NORMAL,false,0);
+    sim_encoder_noise(3);
+    TEST("link recovers lost zero speed",issue("link 1","ok",2));
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_encoder_noise(4);
+    TEST("two count jitter",issue("jog f 8 900","ok",0));
+    for(int bias=10;bias<=13;bias++){
+        car_reset(1,CAM_NORMAL,false,0);
+        sim_arm_elbow_bias_at(1196,-bias);
+        TEST("home elbow feedback",issue("link 1",bias<=12?"ok":"failed",bias<=12?2:0));
+    }
+    car_reset(1,CAM_NORMAL,false,0);
     sim_encoder_noise(2);
     TEST("jog forward: creeping wheel rejects park",issue("jog f 8 900","failed",0) && !sim_arm_write_count());
     car_reset(1,CAM_NORMAL,true,0);
@@ -762,12 +825,21 @@ static unsigned run_car_tests(void)
     TEST("KEY2 during drive",issue("link 1","stopped",0) && sim_time_ms() < 2350 && sim_car_starts() == 1);
     car_reset(1,CAM_NORMAL,false,8000);
     TEST("stop in arm step suppresses restart",issue("link 2","stopped",0) && sim_car_starts() == 1);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_encoder_noise(1);
+    TEST("link survives single count noise",issue("link 1","ok",2));
     for (int box = 1; box <= 3; ++box) {
         char cmd[20];
         snprintf(cmd,sizeof cmd,"link %d",box);
         car_reset(1,CAM_NORMAL,false,0);
         TEST("drive, park, arm twice, resume",issue(cmd,"ok",2) && sim_car_starts() == 2);
     }
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_elbow_bias_at(1117,-12);
+    TEST("link elbow 1105",issue("link 1","ok",2) && sim_car_starts()==2);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_elbow_bias_at(1117,-13);
+    TEST("track elbow 1104",issue("track 1","ok",2) && sim_car_starts()==17);
     car_reset(1,CAM_NORMAL,false,0);
     TEST("16 ground stages including split forward",issue("track 1","ok",2) && sim_car_starts() == 17);
     car_reset(1,CAM_OFFSET,false,0);
@@ -871,9 +943,9 @@ static int run_arm_sequence_tests(bool preview)
         sys_init();
         sys_set_abort(false);
         sim_arm_fixture(&home, false);
-        sim_arm_grip_contact_at(715);
+        sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 35);
         if (k == 12) sim_arm_fault(SIM_ARM_OFFLINE, SERVO_ID_ELBOW, 0);
-        if (k >= 13) sim_arm_elbow_bias_at(1117, k == 13 ? -9 : -10);
+        if (k >= 13) sim_arm_elbow_bias_at(1117, k == 13 ? -15 : -16);
         sim_console_feed(cmds[k]);
         sim_console_feed("\r\n");
         console_poll();

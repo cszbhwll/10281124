@@ -7,6 +7,7 @@
  *   q[2] 肘角：  小臂与大臂共线为 0，向上折为正，向下折为负
  */
 #include "arm.h"
+#include <stdio.h>
 #include "bus_servo.h"
 #include "robot_config.h"
 #include "geom.h"
@@ -305,6 +306,7 @@ static int cycle_diff(int a, int b) { return a > b ? a - b : b - a; }
 
 static int cycle_tolerance(const arm_cycle_plan_t *p, int i)
 {
+    if (p->demo_grip_feedback && i == 0) return 12; /* measured unloaded yaw error 11-12 */
     return p->demo_grip_feedback && i == C_PITCH ? ARM_CYCLE_DEMO_PITCH_TOL : CYCLE_TOL[i];
 }
 
@@ -839,7 +841,7 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i))) continue;
         dist[i] = cycle_diff(now[i].pos, target[i]);
-        if (skip_small && dist[i] <= cycle_tolerance(p, i)) continue;
+        if (skip_small && dist[i] <= (i == 0 ? CYCLE_TOL[0] : cycle_tolerance(p, i))) continue;
         int speed = speeds[i];
         int ms = (1000 * dist[i] + speed - 1) / speed;
         if (ms > duration) duration = ms;
@@ -847,16 +849,28 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
 
     /* Measured elbow settling error at the loaded intermediate lift: 9 ticks.
        Both pickup/drop and the folded pose before turning keep their original limits. */
+    static const int lift_raw[] = ARM_BOX_LIFT_JOINT_RAW;
+    static const int home_raw[] = ARM_HOME_RAW;
+    const bool home_elbow = pose && target[J_ELBOW] == home_raw[J_ELBOW] &&
+                            target[J_SHOULDER] == home_raw[J_SHOULDER];
     const bool lift_elbow = pose && p->use_box_lift && !yaw_only && holding_grip &&
                             pose->raw[J_SHOULDER] == p->box_lift.raw[J_SHOULDER] &&
                             pose->raw[J_ELBOW] == p->box_lift.raw[J_ELBOW];
+    /* Measured static error at the taught carry height: 12-13 counts.
+       Do not widen arbitrary station, descent or moving tolerances. */
+    const int settled_elbow_tol = lift_elbow && target[J_SHOULDER] == lift_raw[0] &&
+        target[J_ELBOW] == lift_raw[1] && p->box_lift.raw[C_PITCH] == lift_raw[2] ? 15 :
+        home_elbow ? 12 : CYCLE_TOL[J_ELBOW];
     bool pending_yaw = p->demo_grip_feedback && yaw_only && dist[0] > ARM_CYCLE_YAW_COMMAND_SPAN;
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i)) || dist[i] == 0) continue;
-        if (skip_small && dist[i] <= cycle_tolerance(p, i)) continue;
+        if (skip_small && dist[i] <= (i == 0 ? CYCLE_TOL[0] : cycle_tolerance(p, i))) continue;
         sys_wait_ms(2);
         if (sys_aborted()) { rc = ARM_CYCLE_STOPPED; goto failed; }
         int speed = (1000 * dist[i] + duration - 1) / duration;
+        /* A 348 -> 350 wrist adjustment paired with a long shoulder move
+           otherwise inherits a speed of only a few counts per second. */
+        if (i==C_PITCH && p->demo_grip_feedback && (target[i]==350 || target[i]==525) && dist[i]<=32 && speed<60) speed=60;
         int first_target = target[i];
         if (i == 0 && pending_yaw) first_target = arm_segment_target(now[0].pos, target[0]);
         active |= 1u << i;  /* 无 ACK 时也可能已经执行，尝试就地停止。 */
@@ -869,7 +883,18 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
 
     /* No settling delay for a motionless waypoint already verified above. */
     if (p->field_motion && !active && !pending_yaw && !closing_loaded) return ARM_CYCLE_OK;
-    uint32_t t0 = sys_now();
+    /* Only the two measured clearance poses have reproducible negative sag.
+     * Keep the reference unchanged: an offset command never counts as arrival. */
+    const bool trim_allowed = p->demo_grip_feedback && pose && !yaw_only &&
+        pose != &p->pick && pose != &p->place &&
+        (active & (1u << C_PITCH)) &&
+        (target[C_PITCH] == 350 || target[C_PITCH] == 525);
+    int trim = 0, previous_pitch = 0, settle_pos = -1;
+    uint32_t settle_start = 0;
+    uint32_t t0 = sys_now(), progress = t0;
+    int best_remaining = 0;
+    for (int i=0; i<ARM_CYCLE_SERVOS; ++i)
+        if (mask & (1u<<i)) best_remaining += dist[i];
     int stable = 0;
     do {
         sys_wait_ms(p->field_motion ? 3 : p->demo_grip_feedback ? 13 : 20);
@@ -897,11 +922,66 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
             rc = ARM_CYCLE_NO_CONTACT;
             goto failed;
         }
-        bool arrived = true;
+        int remaining = 0;
+        for (int j=0; j<ARM_CYCLE_SERVOS; ++j)
+            if (mask & (1u<<j)) remaining += cycle_diff(now[j].pos,target[j]);
+        if (remaining + 3 <= best_remaining) {
+            best_remaining = remaining;
+            progress = sys_now();
+        }
+        if (trim_allowed) {
+            const servo_motion_t *w = &now[C_PITCH];
+            int err = target[C_PITCH] - w->pos;
+            unsigned output = w->load_raw & 1023u;
+            if (trim && output >= 650u) {
+                rc = ARM_CYCLE_AXIS_LOAD;
+                goto failed;
+            }
+            bool quiet = !w->moving && !now[0].moving && !now[1].moving && !now[2].moving;
+            if (!quiet || err <= cycle_tolerance(p,C_PITCH) || err > 32 ||
+                !output || output > 550u || trim >= 24) {
+                settle_pos = -1;
+            } else if (settle_pos < 0 || cycle_diff(w->pos,settle_pos)>1) {
+                settle_pos=w->pos;
+                settle_start=sys_now();
+            } else if (sys_now()-settle_start >= 120u) {
+                if (trim && w->pos < previous_pitch+3) {
+                    LOG("wrist: no progress after trim, pos=%d load=%u",w->pos,output);
+                    rc=ARM_CYCLE_TIMEOUT;
+                    goto failed;
+                }
+                int correction=err-8;
+                if (correction>8) correction=8;
+                if (correction>24-trim) correction=24-trim;
+                trim+=correction;
+                int cmd=target[C_PITCH]+trim;
+                if (!cycle_in_range(p,C_PITCH,cmd)) {rc=ARM_CYCLE_LIMIT;goto failed;}
+                if (sys_aborted()) {rc=ARM_CYCLE_STOPPED;goto failed;}
+                if (servo_write_pos(&CYCLE_SERVO[C_PITCH],cmd,100,0)) {
+                    rc=ARM_CYCLE_IO;goto failed;
+                }
+                LOG("wrist trim: ref=%d pos=%d cmd=%d load=%u",target[C_PITCH],w->pos,cmd,output);
+                previous_pitch=w->pos;
+                settle_pos=-1;
+                stable=0;
+                continue;
+            }
+        }
+        bool arrived = !pending_yaw;
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
             if (i == C_GRIP && (holding_grip || (carrying && pose))) continue; /* 夹持状态已另行检查。 */
             int tol = cycle_tolerance(p, i);
+            /* Same stationary yaw band at approach, descent and release.
+               Keep moving or blended passes inside the tighter band. */
+            if (i == 0 && (now[i].moving || (blend & CYCLE_BLEND_OUT)))
+                tol = CYCLE_TOL[0];
             if (lift_elbow && i == J_ELBOW && !now[i].moving) tol = 9;
+            if (i == J_ELBOW && !now[i].moving && settled_elbow_tol > tol &&
+                (now[i].load_raw & 1023u) < 300u) tol = settled_elbow_tol;
+            if (i==J_SHOULDER && !now[i].moving && holding_grip &&
+                p->use_pick_retract_via && target[i]==3272 &&
+                target[J_ELBOW]==p->pick_retract_via.raw[J_ELBOW] &&
+                (now[i].load_raw & 1023u)<300u) tol=10;
             if (!pose && i == C_GRIP && grip == p->grip_open)
                 tol = ARM_CYCLE_GRIP_OPEN_TOL;
             if (closing_loaded && i == C_GRIP) {
@@ -921,10 +1001,14 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
             for (int i = 0; i < 3; i++) s_raw[i] = now[i].pos;
             return ARM_CYCLE_OK;
         }
-    } while ((uint32_t)(sys_now() - t0) < (uint32_t)duration + 1500u);
+    } while (sys_now() - t0 < (uint32_t)duration + 1500u ||
+             (sys_now() - progress < 650u && sys_now() - t0 < 3u*(uint32_t)duration + 3000u));
     if (p->demo_grip_feedback) {
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
             int tol = lift_elbow && i == J_ELBOW ? 9 : cycle_tolerance(p, i);
+            if (i == J_ELBOW && !now[i].moving && settled_elbow_tol > tol &&
+                (now[i].load_raw & 1023u) < 300u) tol = settled_elbow_tol;
+            if (i == 0 && (blend & CYCLE_BLEND_OUT)) tol = CYCLE_TOL[0];
             if (!now[i].moving && cycle_diff(now[i].pos, target[i]) <= tol) continue;
             LOG("acycle: %s timeout ID %u target=%d actual=%d load=%u moving=%d",
                 s_cycle_stage, CYCLE_SERVO[i].id, target[i], now[i].pos,
@@ -1254,6 +1338,18 @@ static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool de
     s_cycle_stage = "start hold";
     int powered_axes = home_only ? ARM_CYCLE_AXES : ARM_CYCLE_SERVOS;
     unsigned held = 0;
+    /* Do not replace the active wrist hold with its deflected position on
+       handoff from a successful approach. Check that the goal still matches. */
+    if (demo && !home_only && !p->field_motion && at_pick_above &&
+        p->pick_above.raw[C_PITCH]==525) {
+        uint8_t enabled, hi, lo;
+        const servo_t *w=&CYCLE_SERVO[C_PITCH];
+        if (!servo_read_byte(w,SREG_TORQUE,&enabled) && enabled==1 &&
+            !servo_read_byte(w,SREG_GOAL_POS,&hi) && !servo_read_byte(w,SREG_GOAL_POS+1,&lo)) {
+            int goal=(hi<<8)|lo;
+            if (goal>=525 && goal<=549) held|=1u<<C_PITCH;
+        }
+    }
     if (p->field_motion) {
         /* Already powered at a verified, stationary waypoint. ID4 is still
            rearmed explicitly after each release. */
@@ -1550,14 +1646,31 @@ static arm_cycle_result_t cycle_demo_plan(const arm_cycle_plan_t *p, arm_cycle_p
 #endif
     *demo = *p;
     demo->demo_grip_feedback = true;
+    unsigned missing=0;
+    static char detail[40];
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-        sys_wait_ms(2);
-        if (sys_aborted()) return ARM_CYCLE_STOPPED;
         const servo_t *s = &CYCLE_SERVO[i];
-        if (servo_read_limits(s, &demo->min[i], &demo->max[i]) != 0) {
-            LOG("demo: ID %u limits no reply", s->id);
+        int rc=-1;
+        for (unsigned attempt=0;attempt<3 && rc<0;attempt++) {
+            sys_wait_ms(attempt ? 18 : 2);
+            if (sys_aborted()) return ARM_CYCLE_STOPPED;
+            rc=servo_read_limits(s,&demo->min[i],&demo->max[i]);
+            if (sys_aborted()) return ARM_CYCLE_STOPPED;
+        }
+        if(rc>0){
+            snprintf(detail,sizeof detail,"ID%u status %d",s->id,rc);
+            s_cycle_stage=detail;
+            LOG("servo: %s",detail);
             return ARM_CYCLE_IO;
         }
+        if(rc<0) missing |= 1u<<(s->id-1);
+    }
+    if(missing){
+        snprintf(detail,sizeof detail,"OFF %c%c%c%c%c",missing&1?'1':'-',missing&2?'2':'-',
+                 missing&4?'3':'-',missing&8?'4':'-',missing&16?'5':'-');
+        s_cycle_stage=detail;
+        LOG("servo: %s (no valid read after 3 attempts per missing ID)",detail);
+        return ARM_CYCLE_IO;
     }
     return cycle_plan_ok(demo, true) ? ARM_CYCLE_OK : ARM_CYCLE_BAD_PLAN;
 }

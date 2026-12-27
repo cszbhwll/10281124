@@ -2,6 +2,7 @@
  * motor_drv.c —— 幻尔四路编码电机驱动板 I2C 通信
  */
 #include "motor_drv.h"
+#include "display.h"
 #include "port.h"
 #include "robot_config.h"
 #include "sys.h"
@@ -18,8 +19,15 @@ static int wr(uint8_t reg, const uint8_t *d, uint16_t n)
 
 int motor_drv_init(void)
 {
+    display_voltage(0);
     s_ok = false;
-    if (port_i2c_probe(MOTOR_DRV_I2C_ADDR) != 0) {
+    int probe=port_i2c_probe(MOTOR_DRV_I2C_ADDR);
+    for(int i=0;probe!=0 && i<2 && !sys_aborted();i++){
+        sys_wait_ms(25);
+        if(sys_aborted())return -1;
+        probe=port_i2c_probe(MOTOR_DRV_I2C_ADDR);
+    }
+    if (probe != 0) {
         LOG("motor_drv: 0x%02X 无应答，检查接线/供电/上拉", MOTOR_DRV_I2C_ADDR);
         return -1;
     }
@@ -32,7 +40,7 @@ int motor_drv_init(void)
     if (motor_drv_set_speed(zero)) return -4;
     s_ok = true;
     uint16_t mv = 0;
-    if (motor_drv_read_battery_mv(&mv) == 0) LOG("motor_drv: 就绪，电池 %u mV", mv);
+    if (motor_drv_read_battery_mv(&mv) == 0) {display_voltage(mv); LOG("motor_drv: 就绪，电池 %u mV", mv);}
     return 0;
 }
 

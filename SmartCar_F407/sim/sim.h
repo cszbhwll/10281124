@@ -79,6 +79,10 @@ int   sim_uart_rx(int ch, uint8_t *out);
 void  sim_console_feed(const char *s);
 /* Integrated control tests. Only active for explicitly selected scenarios. */
 enum { CAM_NORMAL, CAM_COURSE, CAM_OFFSET, CAM_WRONG, CAM_FROZEN };
+void sim_miss_limits(int n);
+void sim_clearance_error(int sag,int shoulder,int jam);
+void sim_descent_error(int v);
+void sim_yaw_error(int v);
 void sim_encoder_noise(int mode);
 void sim_tt_delay(unsigned frames);
 void sim_car_fixture(int camera, bool stall, unsigned stop_ms);

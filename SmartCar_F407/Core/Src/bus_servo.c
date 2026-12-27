@@ -155,7 +155,8 @@ int servo_read_limits(const servo_t *s, int *min, int *max)
 {
     uint8_t p[2] = { 9, 4 }, r[4];  /* 两个连续的限位字，按舵机系列解码 */
     send_packet(s->uart, s->id, INST_READ, p, 2);
-    if (read_status(s->uart, s->id, r, sizeof r) != 0) return -1;
+    int rc = read_status(s->uart, s->id, r, sizeof r);
+    if (rc != 0) return rc;
     *min = get16(r, s->proto);
     *max = get16(&r[2], s->proto);
     return 0;

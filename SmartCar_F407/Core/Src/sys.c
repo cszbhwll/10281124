@@ -129,7 +129,7 @@ bool sys_match_running(void) { return s_match_on; }
 void sys_set_abort(bool abort)
 {
     s_abort = abort;
-    if (abort) { nav_cancel(); chassis_stop_now(); }
+    if (abort) { display_cancel_action(); nav_cancel(); chassis_stop_now(); }
 }
 bool sys_aborted(void) { return s_abort; }
 

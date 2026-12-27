@@ -160,7 +160,7 @@
 #define ARM_CYCLE_DEMO_GRIP_OPEN_RAW     GRIP_RAW_OPEN
 #define ARM_CYCLE_DEMO_OPEN_TOL          ARM_CYCLE_GRIP_OPEN_TOL
 #define ARM_CYCLE_DEMO_GRIP_CLOSE_RAW    GRIP_RAW_CLOSE
-#define ARM_CYCLE_DEMO_CLOSE_TOL         40 /* 目标750，实测715；桌面演示接受710及以上 */
+#define ARM_CYCLE_DEMO_CLOSE_TOL         40 /* position counts below close target */
 #define ARM_CYCLE_DEMO_GRIP_STEP_MAX (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - ARM_CYCLE_DEMO_GRIP_OPEN_RAW)
 #define ARM_CYCLE_YAW_COMMAND_SPAN 1800   /* 运动中接上最终目标，每次写入小于半圈 */
 #define ARM_CYCLE_DEMO_GRIP_SEGMENTS_MAX 8
@@ -235,7 +235,7 @@
 /* 夹爪 SC09 原始位置——【标定】 */
 #define GRIP_RAW_OPEN                    400 /* 2026-11-25 新装配开爪目标，实测407 */
 #define GRIP_RAW_CLOSE_TRIAL_MAX 1003      /* 2026-11-19 ID4 试调上限：空载反馈1002，卸力后仍为1002；非夹持设定 */
-#define GRIP_RAW_CLOSE                   750 /* 2026-11-25 新装配合爪目标，实测715 */
+#define GRIP_RAW_CLOSE                   850 /* ID4 measured close target */
 /* 2026-11-13：向980分段试探，在实际目标964、反馈约910时，负载幅值840超过测试阈值650，已自动卸力。
  * 用户补充：继续加紧后夹持已有改善，后续增加防滑材料；最终夹持值、重复开合和空夹判断留待复测。
  * 650是本轮测试软件停止阈值，非舵机额定极限；loadRaw去方向位后反映电机PWM控制输出，非夹持力测量。
@@ -249,8 +249,8 @@
 #define ARM_SPEED_RAW_PER_S      3000      /* 约 246°/s；ST3215 12V 空载最快约 3070（0.222s/60°） */
 #define ARM_ACC                  230       /* 加速度，单位 100步/s²（最大 254）：200 → 约 0.14s 加到最快 */
 /* Station runs only, in servo ticks/s. Keep calibration and boot speeds separate. */
-#define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1400 }
-#define FIELD_OPEN_SPEED    1550
+#define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1800 } /* Field grip: preserve travel time for 450 vs 350 counts. */
+#define FIELD_OPEN_SPEED    1993
 #define FIELD_ST_ACC        ARM_ACC
 #define GRIP_TIME_MS             350       /* 夹爪开合等待时间 */
 

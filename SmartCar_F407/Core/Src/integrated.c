@@ -23,6 +23,8 @@ static station_t sites[SITE_COUNT] = SMARTCAR_STATIONS;
 static const char *const names[] = { "tt", "rough", "stash", "stack" };
 static bool drive, race, timed_match, sensors;
 static unsigned completed;
+static int screen_arm_error;
+static bool screen_stop_error;
 static const char *stage = "idle";
 static const char *result = "idle";
 static uint32_t errors, elapsed;
@@ -79,15 +81,24 @@ static bool stopped(void)
     int side[4] = {0};
     uint32_t changed[4] = {t,t,t,t};
     memcpy(anchor, prev, sizeof anchor);
-    while (!sys_aborted() && sys_now() - t < 1000) {
+    uint32_t retry = t;
+    unsigned retries = 0;
+    while (!sys_aborted() && sys_now() - t < 3000) {
         sys_wait_ms(40);
         if (sys_aborted() || motor_drv_read_counts(cnt)) return false;
         if (memcmp(cnt, prev, sizeof cnt)) {
+            /* An ACK does not prove the controller latched zero speed. */
+            if (sys_now() - retry >= (retries ? 240u : 120u)) {
+                chassis_stop_now();
+                if (motor_drv_error_count() != errors || sys_aborted()) return false;
+                retry = sys_now();
+                if (++retries == 1) LOG("drive: reasserting zero, checking encoders");
+            }
             last = sys_now();
             if (primed_ring) camera_mode(false,0);
         }
         else if (sys_now() - last >= 120) return true;
-        /* A one-count oscillation can prevent exact silence forever.
+        /* A two-count oscillation can prevent exact silence forever.
          * Bound the entire window per motor, not each sample independently.
          * Each wheel must return to its anchor or be independently quiet. */
         bool reset = false, settled = true;
@@ -96,7 +107,7 @@ static bool stopped(void)
             int32_t d = (int32_t)((uint32_t)cnt[i] - (uint32_t)anchor[i]);
             if (delta[i]) changed[i] = sys_now();
             if (d && sys_now() - changed[i] < 120) settled = false;
-            if (d < -1 || d > 1 || (d && side[i] && d != side[i])) reset = true;
+            if (d < -2 || d > 2 || (d && side[i] && d != side[i])) reset = true;
             if (d) side[i] = d;
         }
         if (reset) {
@@ -104,11 +115,12 @@ static bool stopped(void)
             memset(side, 0, sizeof side);
             anchor_ms = sys_now();
         } else if (sys_now() - anchor_ms >= 320 && settled) {
-            LOG("drive: parked, encoder jitter <=1");
+            LOG("drive: parked, encoder jitter <=2");
             return true;
         }
         memcpy(prev, cnt, sizeof cnt);
     }
+    screen_stop_error=true;
     LOG("drive: stop not confirmed, last delta M1..4=%ld,%ld,%ld,%ld",
         (long)delta[0],(long)delta[1],(long)delta[2],(long)delta[3]);
     return false;
@@ -155,6 +167,7 @@ static bool timed(unsigned dir, unsigned speed, unsigned ms)
 
 static bool arm_result_ok(arm_cycle_result_t rc)
 {
+    if (rc != ARM_CYCLE_OK) screen_arm_error=rc;
     if (rc != ARM_CYCLE_OK) LOG("car: arm rc=%d at %s", rc, arm_cycle_last_stage());
     return rc == ARM_CYCLE_OK && !sys_aborted();
 }
@@ -280,7 +293,9 @@ static bool ground_route(unsigned box, bool full)
     if (!finish_parked()) return false;
     for (int i = 0; i < 2; ++i) {
         arm_cycle_plan_t p;
+        display_note("BOX %u / %s",box,i?"OUT":"IN");
         if (!arm_cycle_configured_box_plan(box, i != 0, &p) || !transfer(&p)) return false;
+        display_set_counts(1,i);
     }
     if (!home() || !fold_from(h.pick_above)) return false;
     phase("forward B");
@@ -312,7 +327,7 @@ static bool align_target(bool tt, int wanted, bool verify_only)
     else if (tt || !primed_ring) camera_mode(tt, wanted);
     primed_ring = false;
     primed_color = 0;
-    const uint32_t limit = verify_only ? 1500 : tt ? TURNTABLE_WAIT_MAX_MS : 3500;
+    const uint32_t limit = verify_only ? 3000 : tt ? TURNTABLE_WAIT_MAX_MS : 6000;
     uint32_t t = sys_now(), last = 0;
     unsigned corrections = 0;
     bool prev = false;
@@ -365,7 +380,7 @@ static bool qr(task_t *task)
     const char *err = NULL;
     vision_set_mode(VMODE_QR);
     uint32_t t = sys_now();
-    while (!sys_aborted() && sys_now() - t < 5000) {
+    while (!sys_aborted() && sys_now() - t < QR_TIMEOUT_MS) {
         sys_poll();
         if (vision_get_qr(line, sizeof line, 500) && task_parse(line, task, &err)) {
             LOG("task: %s", task->text);
@@ -392,11 +407,13 @@ static bool camera_test(const char *mode)
         vision_ring_t r;
         if (tt && vision_get_tt(&v,300) && v.stamp != last) {
             last = v.stamp;
+            display_note("COLOR %d   X %d   Y %d   STABLE %d",v.color,(int)v.dx,(int)v.dy,v.stable);
             LOG("TT color=%d stable=%d x=%d y=%d",v.color,v.stable,
                 (int)clampf(v.dx,-9999,9999),(int)clampf(v.dy,-9999,9999));
             ++frames;
         } else if (!tt && vision_get_ring(&r,300) && r.stamp != last) {
             last = r.stamp;
+            display_note("RING %d   X %d   Y %d",r.number,(int)r.dx,(int)r.dy);
             LOG("RING found=%d number=%d x=%d y=%d",r.found,r.number,
                 (int)clampf(r.dx,-9999,9999),(int)clampf(r.dy,-9999,9999));
             ++frames;
@@ -509,6 +526,7 @@ static bool course(int zone)
                     camera_mode(true,id);
                     primed_color = id;
                 }
+                display_note("Z%d  B%d  %u/24   BOX %u   %s %d",zone,b+1,completed+1,slot[i],pass?"RING":"COLOR",id);
                 prepare_ring = pass != 0;
                 if ((pass || !i) && !go(goal, i == 0 && pass != 2)) return false;
                 uint32_t started = sys_now();
@@ -619,6 +637,11 @@ bool integrated_command(int n, char **a)
         timed_match = op == RACE;
         sys_match_start();  /* Include device checks and the initial fold. */
     }
+    screen_arm_error=0;
+    screen_stop_error=false;
+    display_begin(course_cmd || (op==CAMERA && !strcmp(a[1],"qr")));
+    if(zone) display_note("%s   Z%d",commands[op],zone);
+    else display_note("%s",commands[op]);
     phase("preflight");
     if (op == CAMERA) {
         phase("camera");
@@ -637,7 +660,9 @@ bool integrated_command(int n, char **a)
             goto done;
         }
     }
-    if (sys_aborted() || motor_drv_init() != 0 || sys_aborted()) goto done;
+    if(sys_aborted()) goto done;
+    if(motor_drv_init()!=0){phase("MOTOR 0x34 OFF");goto done;}
+    if(sys_aborted()) goto done;
     errors = motor_drv_error_count();
     nav_cancel();
     chassis_init();
@@ -662,7 +687,7 @@ bool integrated_command(int n, char **a)
         if (!fold_from(h.pick_above)) goto done;
     }
     phase(commands[op]);
-    if (op == JOG) ok = timed(dir,speed,ms);
+    if (op == JOG) { display_note("JOG  %s  %d  %d ms",a[1],speed,ms); ok = timed(dir,speed,ms); }
     else if (op == LINK || op == TRACK) ok = ground_route(box,op == TRACK);
     else if (op == ALIGN) ok = align_target(tt,target,false);
     else if (op == STATION) ok = operate(k,unload,box,target,0) && finish_parked();
@@ -687,7 +712,12 @@ done:
     result = expired ? "time" : sys_aborted() ? "stopped" : ok ? "ok" : "failed";
     if (course_cmd) LOG("split ms: arm=%lu align=%lu drive=%lu trips=%u total=%lu",
         (unsigned long)arm_ms,(unsigned long)align_ms,(unsigned long)drive_ms,trips,(unsigned long)elapsed);
-    display_set_status(result);
+    if(screen_arm_error) display_note("ARM E%d / %.30s",screen_arm_error,arm_cycle_last_stage());
+    else if(screen_stop_error) display_note("STOP CHECK / %s",stage);
+    else if(!ok || expired) display_note("%s / %s",commands[op],stage);
+    else if(course_cmd) display_note("Z%d   %u/24   RETURN OK",zone,completed);
+    else if(op==STATION) display_set_counts(!unload,unload);
+    display_finish(result,!ok || expired);
     status();
     return true;
 }

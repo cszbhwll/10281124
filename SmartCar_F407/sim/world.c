@@ -55,6 +55,15 @@ static int s_arm_grip_contact_raw;
 static bool s_arm_drop_loaded_grip_read;
 static int s_arm_lift_grip_limit, s_arm_lift_shoulder, s_arm_lift_grip_output;
 static uint8_t s_arm_grip_temp;
+static int miss_limits;
+void sim_miss_limits(int n){miss_limits=n;}
+static int sag_ticks,shoulder_error,jammed,sim_pitch_cmd;
+void sim_clearance_error(int sag,int shoulder,int jam){
+    sag_ticks=sag;shoulder_error=shoulder;jammed=jam;
+}
+static int yaw_bias, descent_bias;
+void sim_descent_error(int v){descent_bias=v;}
+void sim_yaw_error(int v) { yaw_bias = v; }
 static int elbow_bias_goal, elbow_bias;
 static int s_arm_pitch_bias_goal, s_arm_pitch_bias;
 static struct { int target, grip_command; arm_cycle_pose_t before; } s_arm_yaw_trace[16];
@@ -262,6 +271,9 @@ void sim_init(const sim_cfg_t *cfg)
     s_arm_drop_loaded_grip_read = false;
     s_arm_lift_grip_limit = 0;
     s_arm_grip_temp = 23;
+    miss_limits=0;
+    yaw_bias = descent_bias = 0;
+    sim_clearance_error(0,0,0);sim_pitch_cmd=0;
     elbow_bias = 0;
     s_arm_pitch_bias = 0;
     s_arm_yaw_count = 0;
@@ -485,6 +497,8 @@ static void grip_open(void)
 void sim_i2c_write(uint8_t addr, uint8_t reg, const uint8_t *d, uint16_t n)
 {
     if (addr != MOTOR_DRV_I2C_ADDR) return;
+    if (reg == 51 && n == 4 && noise_mode == 3 && !sim_car_quiet() &&
+        !(d[0]||d[1]||d[2]||d[3]) && noise_sample++ == 0) return;
     if (reg == 51 && n == 4 && sim_car_quiet() && (d[0]||d[1]||d[2]||d[3])) ++wheel_starts;
     if (reg == 51 && n == 4) for (int i = 0; i < 4; i++) ch_cmd[i] = (float)(int8_t)d[i];
 }
@@ -495,9 +509,9 @@ int sim_i2c_read(uint8_t addr, uint8_t reg, uint8_t *d, uint16_t n)
     if (reg == 60 && n == 16) {
         for (int i = 0; i < 4; i++) {
             int32_t v = (int32_t)llround(ch_cnt[i]);
-            if (i == 2 && noise_mode && wheel_starts && sim_car_quiet()) {
+            if (i == 2 && noise_mode && noise_mode != 3 && wheel_starts && sim_car_quiet()) {
                 ++noise_sample;
-                v += noise_mode == 1 ? (noise_sample & 1) : noise_sample;
+                v += noise_mode == 4 ? 2*(noise_sample & 1) : noise_mode == 1 ? (noise_sample & 1) : noise_sample;
             }
             uint32_t u = (uint32_t)v;
             d[4 * i] = (uint8_t)u; d[4 * i + 1] = (uint8_t)(u >> 8); d[4 * i + 2] = (uint8_t)(u >> 16); d[4 * i + 3] = (uint8_t)(u >> 24);
@@ -560,6 +574,7 @@ static void servo_packet(int ch, const uint8_t *b, int n)
     if (arm_fault_at(SIM_ARM_OFFLINE, id)) return;
     if (inst == 0x01) { servo_reply(ch, id, NULL, 0); return; }
     if (inst == 0x02) {
+        if(p[0]==9 && p[1]==4 && miss_limits>0){--miss_limits;return;}
         if (grip && p[0] == SREG_PRESENT_POS && s_arm_drop_loaded_grip_read &&
             sv->pos >= s_arm_grip_contact_raw && s_arm_grip_command > s_arm_grip_contact_raw &&
             st[2].vel > 0) {
@@ -570,7 +585,8 @@ static void servo_packet(int ch, const uint8_t *b, int n)
         if (p[1] > 26 || (unsigned)p[0] + p[1] > sizeof reg) return;
         reg[SREG_ID] = id;
         reg[SREG_TORQUE] = sv->torque;
-        servo_sim_put16(&reg[SREG_GOAL_POS], sv->goal, scs);
+        servo_sim_put16(&reg[SREG_GOAL_POS], pitch && sim_pitch_cmd ? sim_pitch_cmd : sv->goal, scs);
+        if(pitch && sag_ticks) servo_sim_put16(&reg[SREG_PRESENT_LOAD],sag_ticks*15+30,scs);
         servo_sim_put16(&reg[SREG_PRESENT_POS], (int)lroundf(sv->pos), scs);
         if (grip && s_arm_lift_grip_limit && s_arm_grip_command >= s_arm_lift_grip_limit - 40 &&
             st[2].pos >= s_arm_lift_shoulder) {
@@ -612,7 +628,15 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 for (int j = 0; j < 3; j++) s_arm_yaw_trace[i].before.raw[j] = (int)lroundf(st[j + 1].pos);
                 s_arm_yaw_trace[i].before.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
             }
+            if (descent_bias && id==SERVO_ID_SHOULDER && target==3751) {
+                st[SERVO_ID_YAW].goal=1757+descent_bias;
+                st[SERVO_ID_YAW].pos=st[SERVO_ID_YAW].goal;
+                descent_bias=0;
+            }
             sv->goal = target;
+            if (id == SERVO_ID_YAW && (target == 1760 || target == 1757)) sv->goal += yaw_bias;
+            if (id == SERVO_ID_SHOULDER && target==3272 && shoulder_error && s_arm_grip_command>=710)
+                sv->goal+=shoulder_error;
             if (id == SERVO_ID_ELBOW && target == elbow_bias_goal) sv->goal += elbow_bias;
             sv->speed = p[6] | (p[7] << 8);
         }
@@ -630,6 +654,14 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 if (goal == ARM_CYCLE_DEMO_GRIP_CLOSE_RAW) sv->goal -= s_arm_close_bias;
                 if (s_arm_grip_contact_raw && goal > s_arm_grip_contact_raw)
                     sv->goal = s_arm_grip_contact_raw;
+            }
+            if (pitch) {
+                sim_pitch_cmd=goal;
+                if(sag_ticks && ((goal>=350 && goal<=374 && goal!=372)||(goal>=525 && goal<=549)) &&
+                   goal!=(int)lroundf(sv->pos)) {
+                    int ref=goal>=525?525:350;
+                    sv->goal=(jammed?ref:goal)-sag_ticks;
+                }
             }
             if (pitch && goal == s_arm_pitch_bias_goal) sv->goal += s_arm_pitch_bias;
             if (grip && sv->torque && goal > sv->pos &&

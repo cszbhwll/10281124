@@ -8,11 +8,17 @@
  *   第3行  G12 P12        （抓取正确次数、放置正确次数）
  *   第4行  状态（READY / RUN / DONE 等）
  *
- * 屏幕型号确认后，只需写一个"后端"（3 个函数），用 display_set_backend() 挂上即可，
- * 上层代码不用改。没有挂屏幕时，内容会打印到串口日志。
+ * 探索者直插 NT35510 使用板载 FSMC，具体硬件见 panel_bus.h。
+ * 串口日志独立保留。
  */
 #ifndef DISPLAY_H
 #define DISPLAY_H
+
+void display_voltage(unsigned mv);
+void display_begin(int reset_code);
+void display_note(const char *fmt, ...);
+void display_finish(const char *result, int error);
+void display_arm_done(int result, const char *step);
 
 typedef struct {
     void (*init)(void);
@@ -20,7 +26,12 @@ typedef struct {
     void (*text)(int line, const char *s);   /* 在第 line 行（0~3）显示一串 ASCII 字符 */
 } display_backend_t;
 
+#include <stdbool.h>
+const char *display_take_action(bool blocked);
+void display_action_end(void);
+void display_cancel_action(void);
 void display_init(void);
+void display_test(void);
 void display_set_backend(const display_backend_t *b);
 void display_set_task(const char *code);     /* "156+123+516+231" */
 void display_set_counts(int grabs, int places);
