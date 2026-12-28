@@ -7,6 +7,7 @@
  *   q[2] 肘角：  小臂与大臂共线为 0，向上折为正，向下折为负
  */
 #include "arm.h"
+#include <stdio.h>
 #include "bus_servo.h"
 #include "robot_config.h"
 #include "geom.h"
@@ -293,11 +294,13 @@ static const servo_t CYCLE_SERVO[ARM_CYCLE_SERVOS] = {
 };
 static const int CYCLE_SPEED[ARM_CYCLE_SERVOS] = { 1050, 920, 920, 220, 195 };
 static const int FIELD_SPEED[ARM_CYCLE_SERVOS] = FIELD_AXIS_SPEED;
-static const int CYCLE_TOL[ARM_CYCLE_SERVOS] = { 8, 8, 8, 5, 12 };
+static const int CYCLE_TOL[ARM_CYCLE_SERVOS] = {
+    ARM_POS_TOL_YAW_COUNTS, ARM_POS_TOL_SHOULDER_COUNTS, ARM_POS_TOL_ELBOW_COUNTS,
+    ARM_POS_TOL_PITCH_COUNTS, ARM_POS_TOL_GRIP_COUNTS
+};
 static const char CYCLE_PREFLIGHT_STAGE[] = "preflight";
 static const char *s_cycle_stage = "idle";
 static bool s_demo_grip_clamping, s_demo_grip_holding, s_demo_grip_output_high;
-static int s_demo_grip_target;
 static uint32_t s_demo_grip_output_since;
 const char *arm_cycle_last_stage(void) { return s_cycle_stage; }
 
@@ -305,7 +308,24 @@ static int cycle_diff(int a, int b) { return a > b ? a - b : b - a; }
 
 static int cycle_tolerance(const arm_cycle_plan_t *p, int i)
 {
-    return p->demo_grip_feedback && i == C_PITCH ? ARM_CYCLE_DEMO_PITCH_TOL : CYCLE_TOL[i];
+    (void)p;
+    return CYCLE_TOL[i];
+}
+
+static int cycle_transit_tolerance(int i)
+{
+    static const int transit[ARM_CYCLE_SERVOS] = {
+        ARM_TRANSIT_TOL_YAW_COUNTS, ARM_TRANSIT_TOL_SHOULDER_COUNTS,
+        ARM_TRANSIT_TOL_ELBOW_COUNTS, ARM_TRANSIT_TOL_PITCH_COUNTS, ARM_POS_TOL_GRIP_COUNTS
+    };
+    return transit[i];
+}
+
+/* 关键低位取放用 CYCLE_TOL；上方、收臂、回转等过渡姿态用稍宽容差。 */
+static int cycle_move_tolerance(const arm_cycle_plan_t *p, const arm_cycle_pose_t *pose, int i)
+{
+    if (pose && (pose == &p->pick || pose == &p->place)) return cycle_tolerance(p, i);
+    return pose ? cycle_transit_tolerance(i) : cycle_tolerance(p, i);
 }
 
 static bool cycle_in_range(const arm_cycle_plan_t *p, int i, int raw)
@@ -386,7 +406,7 @@ static int arm_segment_target(int current, int target)
 /* A single high sample can occur while the gripper is still moving. */
 static bool grip_output_stalled(unsigned output, bool *high, uint32_t *since)
 {
-    if (output < ARM_CYCLE_GRIP_LOAD_STOP) {
+    if (output < ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH) {
         *high = false;
         return false;
     }
@@ -439,7 +459,7 @@ arm_cycle_result_t arm_manual_move(uint8_t id, int target, int *actual)
     if (!distance) return ARM_CYCLE_OK;
 
     const int speed = CYCLE_SPEED[joint];
-    const int tolerance = 5;
+    const int tolerance = ARM_MANUAL_TOL_COUNTS;
     bool grip_high = false;
     uint32_t grip_high_since = 0;
     uint8_t torque;
@@ -517,8 +537,8 @@ static arm_cycle_result_t cycle_read_grip(servo_motion_t *grip)
     int status = servo_read_motion(servo, grip);
     if (status == 0) return ARM_CYCLE_OK;
     int first = status;
-    /* 单帧丢失或瞬时舵机状态异常时，保持合爪命令并复读。 */
-    for (unsigned retry = 0; retry < 3 && s_demo_grip_clamping; retry++) {
+    /* 单帧丢失或瞬时状态异常时复读；不把一次丢包当成机械动作失败。 */
+    for (unsigned retry = 0; retry < ARM_READ_RETRIES && !sys_aborted(); retry++) {
         sys_wait_ms(8);
         if (sys_aborted()) return ARM_CYCLE_STOPPED;
         status = servo_read_motion(servo, grip);
@@ -531,54 +551,6 @@ static arm_cycle_result_t cycle_read_grip(servo_motion_t *grip)
     return ARM_CYCLE_IO;
 }
 
-static arm_cycle_result_t cycle_check_clamp(const arm_cycle_plan_t *p, servo_motion_t *grip)
-{
-    unsigned output = grip->load_raw & 1023u;
-    if (output >= ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP) return ARM_CYCLE_GRIP_LOAD;
-    if (output < ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH) {
-        s_demo_grip_output_high = false;
-        return ARM_CYCLE_OK;
-    }
-    if (!s_demo_grip_output_high) {
-        s_demo_grip_output_high = true;
-        s_demo_grip_output_since = sys_now();
-    }
-
-    /* 实机 SC09 的输出约每格变化 15。接触后只减少必要的位置误差，
-     * 目标仍比当前位置更合拢，让夹爪保持上力。 */
-    if (!grip->moving && grip->pos >= p->grip_dry_close - ARM_CYCLE_DEMO_CLOSE_TOL) {
-        int reduction = (int)(output - ARM_CYCLE_DEMO_GRIP_HOLD_OUTPUT + 14u) / 15;
-        int target = s_demo_grip_target - reduction;
-        int minimum = p->grip_dry_close - ARM_CYCLE_DEMO_GRIP_HOLD_TRIM;
-        if (minimum <= grip->pos) minimum = grip->pos + 1;
-        if (target < minimum) target = minimum;
-        if (target < s_demo_grip_target) {
-            const servo_t *servo = &CYCLE_SERVO[C_GRIP];
-            sys_wait_ms(2);
-            if (sys_aborted()) return ARM_CYCLE_STOPPED;
-            if (servo_write_pos(servo, target, CYCLE_SPEED[C_GRIP], 0) != 0) return ARM_CYCLE_IO;
-            s_demo_grip_target = target;
-            LOG("acycle: %s keep gripping target=%d actual=%d output=%u",
-                s_cycle_stage, target, grip->pos, output);
-            sys_wait_ms(40);
-            if (sys_aborted()) return ARM_CYCLE_STOPPED;
-            arm_cycle_result_t rc = cycle_read_grip(grip);
-            if (rc != ARM_CYCLE_OK) return rc;
-            if (!cycle_in_range(p, C_GRIP, grip->pos)) return ARM_CYCLE_LIMIT;
-            if (grip->temperature >= ARM_CYCLE_DEMO_GRIP_MAX_TEMP)
-                return ARM_CYCLE_GRIP_HOT;
-            output = grip->load_raw & 1023u;
-            if (output >= ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP) return ARM_CYCLE_GRIP_LOAD;
-            if (output < ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH) {
-                s_demo_grip_output_high = false;
-                return ARM_CYCLE_OK;
-            }
-        }
-    }
-    return sys_now() - s_demo_grip_output_since >= ARM_CYCLE_DEMO_GRIP_OUTPUT_MS ?
-           ARM_CYCLE_GRIP_LOAD : ARM_CYCLE_OK;
-}
-
 static arm_cycle_result_t cycle_read(const arm_cycle_plan_t *p, servo_motion_t now[ARM_CYCLE_SERVOS])
 {
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
@@ -588,9 +560,21 @@ static arm_cycle_result_t cycle_read(const arm_cycle_plan_t *p, servo_motion_t n
         if (i == C_GRIP) {
             arm_cycle_result_t rc = cycle_read_grip(&now[i]);
             if (rc != ARM_CYCLE_OK) return rc;
-        } else if (servo_read_motion(s, &now[i]) != 0) {
-            LOG("acycle: ID %u no valid feedback", s->id);
-            return ARM_CYCLE_IO;
+        } else {
+            int status = -1;
+            for (unsigned retry = 0; retry <= ARM_READ_RETRIES; ++retry) {
+                if (retry) {
+                    sys_wait_ms(6);
+                    if (sys_aborted()) return ARM_CYCLE_STOPPED;
+                }
+                status = servo_read_motion(s, &now[i]);
+                if (status == 0) break;
+            }
+            if (status != 0) {
+                LOG("acycle: ID %u no valid feedback after %u retries", s->id,
+                    (unsigned)ARM_READ_RETRIES);
+                return ARM_CYCLE_IO;
+            }
         }
         /* 空载试调时 ID4 在上沿附近读数会跳 1 格。后续写入仍以 p->max 为上限。 */
         if (i == C_GRIP && p->demo_grip_feedback && !now[i].moving &&
@@ -616,7 +600,6 @@ static arm_cycle_result_t cycle_read(const arm_cycle_plan_t *p, servo_motion_t n
     if (sys_aborted()) return ARM_CYCLE_STOPPED;
     if (p->demo_grip_feedback && now[C_GRIP].temperature >= ARM_CYCLE_DEMO_GRIP_MAX_TEMP)
         return ARM_CYCLE_GRIP_HOT;
-    if (s_demo_grip_clamping) return cycle_check_clamp(p, &now[C_GRIP]);
     unsigned output = now[C_GRIP].load_raw & 1023u;
     if (p->demo_grip_feedback)
         return grip_output_stalled(output, &s_demo_grip_output_high, &s_demo_grip_output_since) ?
@@ -628,17 +611,26 @@ static arm_cycle_result_t cycle_wait_still(const arm_cycle_plan_t *p, servo_moti
 {
     uint32_t start = sys_now();
     unsigned stable = 0;
+    unsigned position_stable = 0;
+    int previous[ARM_CYCLE_SERVOS];
+    for (int i = 0; i < ARM_CYCLE_SERVOS; ++i) previous[i] = now[i].pos;
     do {
         sys_wait_ms(20);
         arm_cycle_result_t rc = cycle_read(p, now);
         if (rc != ARM_CYCLE_OK) return rc;
         bool still = true;
+        bool unchanged = true;
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
             if (i == C_GRIP && s_demo_grip_clamping) continue;
             still &= !now[i].moving;
+            if (cycle_diff(now[i].pos, previous[i]) > 1) unchanged = false;
+            previous[i] = now[i].pos;
         }
         stable = still ? stable + 1 : 0;
         if (stable == 2) return ARM_CYCLE_OK;
+        position_stable = unchanged ? position_stable + 1 : 0;
+        /* MOVING 位粘滞但读回位置连续不变：视为已停稳，不再误报起点错误。 */
+        if (position_stable >= ARM_POS_STABLE_SAMPLES) return ARM_CYCLE_OK;
     } while (sys_now() - start < 1200u);
     LOG("acycle: %s axes did not settle", s_cycle_stage);
     return ARM_CYCLE_BAD_START;
@@ -673,115 +665,77 @@ static arm_cycle_result_t cycle_demo_grip_move(const arm_cycle_plan_t *p, int go
 {
     const servo_t *servo = &CYCLE_SERVO[C_GRIP];
     const bool opening = goal == p->grip_open;
-    const bool releasing = opening && s_demo_grip_clamping;
     servo_motion_t now[ARM_CYCLE_SERVOS];
     arm_cycle_result_t rc = cycle_read(p, now);
     if (rc != ARM_CYCLE_OK) return rc;
+    unsigned active = 0;
     s_demo_grip_clamping = !opening;
-    s_demo_grip_holding = false;
+    if (opening) s_demo_grip_holding = false;
     s_demo_grip_output_high = false;
-    int arm_pos[ARM_CYCLE_AXES];
-    for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-        if (now[i].moving && !(releasing && i == C_GRIP)) return ARM_CYCLE_BAD_START;
-        if (i < ARM_CYCLE_AXES) arm_pos[i] = now[i].pos;
+    bool arm_moving = false;
+    for (int i = 0; i < C_GRIP; ++i) if (now[i].moving) arm_moving = true;
+    if (arm_moving) {
+        rc = cycle_wait_still(p, now);
+        if (rc != ARM_CYCLE_OK) goto failed;
     }
+    if (now[C_GRIP].moving && !opening) return ARM_CYCLE_BAD_START;
 
-    const int low = goal - (opening ? ARM_CYCLE_DEMO_OPEN_TOL : ARM_CYCLE_DEMO_CLOSE_TOL);
-    const int high = goal + (opening ? ARM_CYCLE_DEMO_OPEN_TOL : CYCLE_TOL[C_GRIP]);
+    const int low = goal - (opening ? ARM_POS_TOL_GRIP_COUNTS : ARM_CYCLE_DEMO_CLOSE_TOL);
+    const int high = goal + (opening ? ARM_CYCLE_DEMO_OPEN_TOL : ARM_POS_TOL_GRIP_COUNTS);
     if (opening && now[C_GRIP].pos >= low && now[C_GRIP].pos <= high) {
         LOG("acycle: gripper already open (pos=%d)", now[C_GRIP].pos);
         return ARM_CYCLE_OK;
     }
 
-    /* Keep the original manual and desktop calibration profile. */
+    /* 直接下发最终开口/夹紧目标；不再分多段试探或用输出值反推目标。
+       成功只看实际位置/接触；严重过载、超温和急停仍由 cycle_read 拦截。 */
     const int speed = p->field_motion ? (opening ? FIELD_OPEN_SPEED : FIELD_SPEED[C_GRIP])
                                       : (opening ? 100 : CYCLE_SPEED[C_GRIP]);
-    const int step_max = ARM_CYCLE_DEMO_GRIP_STEP_MAX;
-    const uint32_t settle_ms = 65u;
-    const unsigned required_samples = p->field_motion && !opening ? 4u : 2u;
-    unsigned active = 0;
-    for (int leg = 0; leg < ARM_CYCLE_DEMO_GRIP_SEGMENTS_MAX; leg++) {
-        int start = now[C_GRIP].pos;
-        int step = goal - start;
-        if (step > step_max) step = step_max;
-        if (step < -step_max) step = -step_max;
-        int target = start + step;
-        sys_wait_ms(2);
-        if (sys_aborted()) { rc = ARM_CYCLE_STOPPED; goto failed; }
-        if (step) {
-            active = C_GRIP_MASK;
-            if (servo_write_pos(servo, target, speed, 0) != 0) {
-                rc = ARM_CYCLE_IO;
-                goto failed;
-            }
+    sys_wait_ms(2);
+    if (sys_aborted()) { rc = ARM_CYCLE_STOPPED; goto failed; }
+    if (servo_write_pos(servo, goal, speed, 0) != 0) { rc = ARM_CYCLE_IO; goto failed; }
+    active = C_GRIP_MASK;
+    uint32_t last_progress = sys_now();
+    int previous = now[C_GRIP].pos;
+    int previous_error = cycle_diff(previous, goal);
+    unsigned stable = 0;
+    do {
+        sys_wait_ms(p->field_motion ? 8 : 20);
+        rc = cycle_read(p, now);
+        if (rc != ARM_CYCLE_OK) goto failed;
+        const servo_motion_t *grip = &now[C_GRIP];
+        int error = cycle_diff(grip->pos, goal);
+        if (error < previous_error) {
+            previous_error = error;
+            last_progress = sys_now();
         }
-
-        if (!opening) s_demo_grip_target = target;
-        uint32_t travel_ms = (uint32_t)((1000 * cycle_diff(start, target) + speed - 1) / speed);
-        uint32_t started = sys_now();
-        unsigned stable = 0;
-        do {
-            int previous = now[C_GRIP].pos;
-            sys_wait_ms(p->field_motion ? 8 : 20);
-            rc = cycle_read(p, now);
-            if (rc != ARM_CYCLE_OK && rc != ARM_CYCLE_GRIP_LOAD) goto failed;
-            const servo_motion_t *grip = &now[C_GRIP];
-            bool arm_still = true;
-            for (int i = 0; i < ARM_CYCLE_AXES; i++) {
-                arm_still &= !now[i].moving && cycle_diff(arm_pos[i], now[i].pos) <= cycle_tolerance(p, i);
-            }
-            bool still = arm_still && !grip->moving && cycle_diff(previous, grip->pos) <= 2;
-            /* 实际开口已够时撤销继续张开的指令。到位时若恰好读到
-             * 高输出，也先停止顶紧，再用正常保护读回确认。 */
-            if (opening && arm_still && !grip->moving && grip->pos >= low && grip->pos <= high &&
-                grip->temperature < ARM_CYCLE_DEMO_GRIP_MAX_TEMP &&
-                (still || rc == ARM_CYCLE_GRIP_LOAD)) {
-                stable = 2;
-                break;
-            }
-            if (rc != ARM_CYCLE_OK) goto failed;
-            uint32_t elapsed = sys_now() - started;
-            /* Close on measured contact instead of waiting out the nominal
-             * travel time. Never finish early on a transient or empty close. */
-            bool contact = p->field_motion && !opening && grip->pos >= low && grip->pos <= high &&
-                           (grip->load_raw & 1023u) && elapsed >= settle_ms;
-            stable = still && !s_demo_grip_output_high && (contact || elapsed >= travel_ms + settle_ms)
-                     ? stable + 1 : 0;
-        } while (stable < required_samples && sys_now() - started < travel_ms + 1500u);
-        if (stable < required_samples) break;
-
-        int actual = now[C_GRIP].pos;
-        if ((opening || target == goal) && actual >= low && actual <= high) {
-            cycle_log_grip("settled", opening ? target : s_demo_grip_target, &now[C_GRIP]);
-            if (!opening && p->reject_empty && actual >= goal - CYCLE_TOL[C_GRIP] &&
-                (now[C_GRIP].load_raw & 1023u) == 0) {
-                LOG("car: close reached target with zero output, possible empty pick");
-                rc = ARM_CYCLE_NO_CONTACT;
-                goto failed;
-            }
-            if (!opening) s_demo_grip_holding = true;
-            if (opening && (actual != target || rc == ARM_CYCLE_GRIP_LOAD)) {
-                sys_wait_ms(2);
-                if (sys_aborted()) { rc = ARM_CYCLE_STOPPED; goto failed; }
-                if (servo_write_pos(servo, actual, speed, 0) != 0) {
-                    rc = ARM_CYCLE_IO;
-                    goto failed;
-                }
-                sys_wait_ms(40);
-                rc = cycle_wait_still(p, now);
-                if (rc != ARM_CYCLE_OK) goto failed;
-                if (now[C_GRIP].pos < low || now[C_GRIP].pos > high ||
-                    cycle_diff(now[C_GRIP].pos, actual) > CYCLE_TOL[C_GRIP]) {
-                    rc = ARM_CYCLE_TIMEOUT;
-                    goto failed;
-                }
-            }
+        bool still = !grip->moving && cycle_diff(grip->pos, previous) <= 2;
+        previous = grip->pos;
+        bool in_range = grip->pos >= low && grip->pos <= high;
+        bool contact = !opening && p->reject_empty && cycle_contact(p, grip) &&
+                       (grip->load_raw & 1023u) > 0;
+        if (contact) {
+            cycle_log_grip("contact", goal, grip);
+            s_demo_grip_holding = true;
             for (int i = 0; i < 3; i++) s_raw[i] = now[i].pos;
             return ARM_CYCLE_OK;
         }
-        cycle_log_grip("step", target, &now[C_GRIP]);
-        if (target == goal || (step > 0 ? actual <= start : actual >= start)) break;
-    }
+        /* 场上取放先判空夹，再接受“合到目标”。否则空夹恰好一步跨进
+           容差时，会先走 settled 分支而漏报。 */
+        if (!opening && p->reject_empty && !grip->moving &&
+            grip->pos >= goal - ARM_POS_TOL_GRIP_COUNTS) {
+            LOG("car: close reached target with no contact or output, possible empty pick");
+            rc = ARM_CYCLE_NO_CONTACT;
+            goto failed;
+        }
+        stable = still && in_range ? stable + 1 : 0;
+        if (stable >= 2) {
+            cycle_log_grip("settled", goal, grip);
+            if (!opening) s_demo_grip_holding = true;
+            for (int i = 0; i < 3; i++) s_raw[i] = now[i].pos;
+            return ARM_CYCLE_OK;
+        }
+    } while (sys_now() - last_progress < ARM_STALL_GRACE_MS);
     rc = ARM_CYCLE_TIMEOUT;
 
 failed:
@@ -824,7 +778,7 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
         if (i == C_GRIP && holding_grip) continue;
         if ((now[i].moving && !((blend & CYCLE_BLEND_IN) && (mask & (1u << i)))) ||
             (yaw_only && i > 0 && i < ARM_CYCLE_AXES &&
-             cycle_diff(now[i].pos, target[i]) > cycle_tolerance(p, i))) {
+             cycle_diff(now[i].pos, target[i]) > cycle_move_tolerance(p, pose, i))) {
             rc = ARM_CYCLE_BAD_START;
             goto failed;
         }
@@ -839,24 +793,25 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i))) continue;
         dist[i] = cycle_diff(now[i].pos, target[i]);
-        if (skip_small && dist[i] <= cycle_tolerance(p, i)) continue;
+        if (skip_small && dist[i] <= cycle_move_tolerance(p, pose, i)) continue;
         int speed = speeds[i];
         int ms = (1000 * dist[i] + speed - 1) / speed;
         if (ms > duration) duration = ms;
     }
 
-    /* Measured elbow settling error at the loaded intermediate lift: 9 ticks.
-       Both pickup/drop and the folded pose before turning keep their original limits. */
-    const bool lift_elbow = pose && p->use_box_lift && !yaw_only && holding_grip &&
-                            pose->raw[J_SHOULDER] == p->box_lift.raw[J_SHOULDER] &&
-                            pose->raw[J_ELBOW] == p->box_lift.raw[J_ELBOW];
     bool pending_yaw = p->demo_grip_feedback && yaw_only && dist[0] > ARM_CYCLE_YAW_COMMAND_SPAN;
+    int previous_pos[ARM_CYCLE_SERVOS];
+    for (int i = 0; i < ARM_CYCLE_SERVOS; ++i) previous_pos[i] = now[i].pos;
+    unsigned position_stable = 0;
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i)) || dist[i] == 0) continue;
-        if (skip_small && dist[i] <= cycle_tolerance(p, i)) continue;
+        if (skip_small && dist[i] <= cycle_move_tolerance(p, pose, i)) continue;
         sys_wait_ms(2);
         if (sys_aborted()) { rc = ARM_CYCLE_STOPPED; goto failed; }
         int speed = (1000 * dist[i] + duration - 1) / duration;
+        /* A 348 -> 350 wrist adjustment paired with a long shoulder move
+           otherwise inherits a speed of only a few counts per second. */
+        if (i==C_PITCH && p->demo_grip_feedback && (target[i]==350 || target[i]==525) && dist[i]<=32 && speed<60) speed=60;
         int first_target = target[i];
         if (i == 0 && pending_yaw) first_target = arm_segment_target(now[0].pos, target[0]);
         active |= 1u << i;  /* 无 ACK 时也可能已经执行，尝试就地停止。 */
@@ -869,7 +824,18 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
 
     /* No settling delay for a motionless waypoint already verified above. */
     if (p->field_motion && !active && !pending_yaw && !closing_loaded) return ARM_CYCLE_OK;
-    uint32_t t0 = sys_now();
+    /* Only the two measured clearance poses have reproducible negative sag.
+     * Keep the reference unchanged: an offset command never counts as arrival. */
+    const bool trim_allowed = p->demo_grip_feedback && pose && !yaw_only &&
+        pose != &p->pick && pose != &p->place &&
+        (active & (1u << C_PITCH)) &&
+        (target[C_PITCH] == 350 || target[C_PITCH] == 525);
+    int trim = 0, previous_pitch = 0, settle_pos = -1;
+    uint32_t settle_start = 0;
+    uint32_t t0 = sys_now(), progress = t0;
+    int best_remaining = 0;
+    for (int i=0; i<ARM_CYCLE_SERVOS; ++i)
+        if (mask & (1u<<i)) best_remaining += dist[i];
     int stable = 0;
     do {
         sys_wait_ms(p->field_motion ? 3 : p->demo_grip_feedback ? 13 : 20);
@@ -877,7 +843,7 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
         if (rc != ARM_CYCLE_OK) goto failed;
         if (p->demo_grip_feedback && yaw_only) {
             for (int i = 1; i < ARM_CYCLE_AXES; i++) {
-                if (now[i].moving || cycle_diff(now[i].pos, target[i]) > cycle_tolerance(p, i)) {
+                if (now[i].moving || cycle_diff(now[i].pos, target[i]) > cycle_move_tolerance(p, pose, i)) {
                     rc = ARM_CYCLE_BAD_START;
                     goto failed;
                 }
@@ -897,13 +863,63 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
             rc = ARM_CYCLE_NO_CONTACT;
             goto failed;
         }
-        bool arrived = true;
+        int remaining = 0;
+        for (int j=0; j<ARM_CYCLE_SERVOS; ++j)
+            if (mask & (1u<<j)) remaining += cycle_diff(now[j].pos,target[j]);
+        if (remaining + 3 <= best_remaining) {
+            best_remaining = remaining;
+            progress = sys_now();
+        }
+        if (trim_allowed) {
+            const servo_motion_t *w = &now[C_PITCH];
+            int err = target[C_PITCH] - w->pos;
+            unsigned output = w->load_raw & 1023u;
+            if (trim && output >= 650u) {
+                rc = ARM_CYCLE_AXIS_LOAD;
+                goto failed;
+            }
+            bool quiet = !w->moving && !now[0].moving && !now[1].moving && !now[2].moving;
+            if (!quiet || err <= cycle_tolerance(p,C_PITCH) || err > 32 ||
+                !output || output > 550u || trim >= 24) {
+                settle_pos = -1;
+            } else if (settle_pos < 0 || cycle_diff(w->pos,settle_pos)>1) {
+                settle_pos=w->pos;
+                settle_start=sys_now();
+            } else if (sys_now()-settle_start >= 120u) {
+                if (trim && w->pos < previous_pitch+3) {
+                    LOG("wrist: no progress after trim, pos=%d load=%u",w->pos,output);
+                    rc=ARM_CYCLE_TIMEOUT;
+                    goto failed;
+                }
+                int correction=err-8;
+                if (correction>8) correction=8;
+                if (correction>24-trim) correction=24-trim;
+                trim+=correction;
+                int cmd=target[C_PITCH]+trim;
+                if (!cycle_in_range(p,C_PITCH,cmd)) {rc=ARM_CYCLE_LIMIT;goto failed;}
+                if (sys_aborted()) {rc=ARM_CYCLE_STOPPED;goto failed;}
+                if (servo_write_pos(&CYCLE_SERVO[C_PITCH],cmd,100,0)) {
+                    rc=ARM_CYCLE_IO;goto failed;
+                }
+                LOG("wrist trim: ref=%d pos=%d cmd=%d load=%u",target[C_PITCH],w->pos,cmd,output);
+                previous_pitch=w->pos;
+                settle_pos=-1;
+                stable=0;
+                continue;
+            }
+        }
+        bool arrived = !pending_yaw;
+        bool moving_flags = false;
+        bool all_in_position = true;
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
             if (i == C_GRIP && (holding_grip || (carrying && pose))) continue; /* 夹持状态已另行检查。 */
-            int tol = cycle_tolerance(p, i);
-            if (lift_elbow && i == J_ELBOW && !now[i].moving) tol = 9;
+            int tol = cycle_move_tolerance(p, pose, i);
             if (!pose && i == C_GRIP && grip == p->grip_open)
                 tol = ARM_CYCLE_GRIP_OPEN_TOL;
+            if (!(closing_loaded && i == C_GRIP) && cycle_diff(now[i].pos, target[i]) > tol)
+                all_in_position = false;
+            if (now[i].moving && !((blend & CYCLE_BLEND_OUT) && (mask & (1u << i))))
+                moving_flags = true;
             if (closing_loaded && i == C_GRIP) {
                 /* 完全合到目标表示没有得到预期的夹持反馈。 */
                 if (!now[i].moving && cycle_diff(now[i].pos, target[i]) <= CYCLE_TOL[i]) {
@@ -916,15 +932,27 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
                 arrived = false;
             }
         }
+        bool unchanged = true;
+        for (int i = 0; i < ARM_CYCLE_SERVOS; ++i) {
+            if (cycle_diff(now[i].pos, previous_pos[i]) > 1) unchanged = false;
+            previous_pos[i] = now[i].pos;
+        }
+        position_stable = (all_in_position && unchanged) ? position_stable + 1 : 0;
+        /* 正常情况等待 MOVING 清零；若位置已在容差内且连续多拍完全不变，
+           则把粘滞的 MOVING 标志视为已停稳，避免假超时。 */
+        if (moving_flags && arrived && position_stable < ARM_POS_STABLE_SAMPLES)
+            arrived = false;
         stable = arrived ? stable + 1 : 0;
         if (stable >= ((blend & CYCLE_BLEND_OUT) ? 1 : 2)) {
             for (int i = 0; i < 3; i++) s_raw[i] = now[i].pos;
             return ARM_CYCLE_OK;
         }
-    } while ((uint32_t)(sys_now() - t0) < (uint32_t)duration + 1500u);
+    } while (sys_now() - t0 < (uint32_t)duration + ARM_TIMEOUT_EXTRA_MS ||
+             (sys_now() - progress < ARM_STALL_GRACE_MS &&
+              sys_now() - t0 < ARM_TIMEOUT_FACTOR * (uint32_t)duration + ARM_TIMEOUT_EXTRA_MS));
     if (p->demo_grip_feedback) {
         for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-            int tol = lift_elbow && i == J_ELBOW ? 9 : cycle_tolerance(p, i);
+            int tol = cycle_move_tolerance(p, pose, i);
             if (!now[i].moving && cycle_diff(now[i].pos, target[i]) <= tol) continue;
             LOG("acycle: %s timeout ID %u target=%d actual=%d load=%u moving=%d",
                 s_cycle_stage, CYCLE_SERVO[i].id, target[i], now[i].pos,
@@ -949,7 +977,7 @@ static bool cycle_can_blend(const arm_cycle_plan_t *p, const arm_cycle_pose_t *f
 {
     for (int i = 0; i < ARM_CYCLE_AXES; i++) {
         int first = via->raw[i] - from->raw[i], second = to->raw[i] - via->raw[i];
-        int tolerance = cycle_tolerance(p, i);
+        int tolerance = cycle_transit_tolerance(i);
         if (first * second < 0 && cycle_diff(first, 0) > tolerance && cycle_diff(second, 0) > tolerance)
             return false;
     }
@@ -1060,7 +1088,7 @@ static bool cycle_near_pose(const arm_cycle_plan_t *p, const servo_motion_t now[
                             const arm_cycle_pose_t *pose)
 {
     for (int i = 0; i < ARM_CYCLE_AXES; i++)
-        if (cycle_diff(now[i].pos, pose->raw[i]) > cycle_tolerance(p, i)) return false;
+        if (cycle_diff(now[i].pos, pose->raw[i]) > cycle_move_tolerance(p, pose, i)) return false;
     return true;
 }
 
@@ -1239,21 +1267,43 @@ static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool de
     }
     bool at_pick_above = true, at_pick = demo, at_place_above = demo;
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-        if (now[i].moving) return ARM_CYCLE_BAD_START;
+        if (now[i].moving) {
+            LOG("acycle: preflight ID %u is still moving at %d", CYCLE_SERVO[i].id, now[i].pos);
+            return ARM_CYCLE_BAD_START;
+        }
         if (i < ARM_CYCLE_AXES) {
-            int tol = cycle_tolerance(p, i);
-            at_pick_above &= cycle_diff(now[i].pos, p->pick_above.raw[i]) <= tol;
-            at_pick &= cycle_diff(now[i].pos, p->pick.raw[i]) <= tol;
-            at_place_above &= cycle_diff(now[i].pos, p->place_above.raw[i]) <= tol;
+            at_pick_above &= cycle_diff(now[i].pos, p->pick_above.raw[i]) <=
+                             cycle_move_tolerance(p, &p->pick_above, i);
+            at_pick &= cycle_diff(now[i].pos, p->pick.raw[i]) <= cycle_tolerance(p, i);
+            at_place_above &= cycle_diff(now[i].pos, p->place_above.raw[i]) <=
+                              cycle_move_tolerance(p, &p->place_above, i);
         }
     }
-    if (!home_only && p->field_motion && !at_pick_above) return ARM_CYCLE_BAD_START;
-    if (!home_only && !at_pick_above && !at_pick && !at_place_above) return ARM_CYCLE_BAD_START;
+    if (!home_only && p->field_motion && !at_pick_above) {
+        LOG("acycle: preflight not at field start pose");
+        return ARM_CYCLE_BAD_START;
+    }
+    if (!home_only && !at_pick_above && !at_pick && !at_place_above) {
+        LOG("acycle: preflight not at a known start pose");
+        return ARM_CYCLE_BAD_START;
+    }
 
     /* 先把目标设为当前位置，再逐个上力，避免沿用上一条位置命令。 */
     s_cycle_stage = "start hold";
     int powered_axes = home_only ? ARM_CYCLE_AXES : ARM_CYCLE_SERVOS;
     unsigned held = 0;
+    /* Do not replace the active wrist hold with its deflected position on
+       handoff from a successful approach. Check that the goal still matches. */
+    if (demo && !home_only && !p->field_motion && at_pick_above &&
+        p->pick_above.raw[C_PITCH]==525) {
+        uint8_t enabled, hi, lo;
+        const servo_t *w=&CYCLE_SERVO[C_PITCH];
+        if (!servo_read_byte(w,SREG_TORQUE,&enabled) && enabled==1 &&
+            !servo_read_byte(w,SREG_GOAL_POS,&hi) && !servo_read_byte(w,SREG_GOAL_POS+1,&lo)) {
+            int goal=(hi<<8)|lo;
+            if (goal>=525 && goal<=549) held|=1u<<C_PITCH;
+        }
+    }
     if (p->field_motion) {
         /* Already powered at a verified, stationary waypoint. ID4 is still
            rearmed explicitly after each release. */
@@ -1550,14 +1600,31 @@ static arm_cycle_result_t cycle_demo_plan(const arm_cycle_plan_t *p, arm_cycle_p
 #endif
     *demo = *p;
     demo->demo_grip_feedback = true;
+    unsigned missing=0;
+    static char detail[40];
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
-        sys_wait_ms(2);
-        if (sys_aborted()) return ARM_CYCLE_STOPPED;
         const servo_t *s = &CYCLE_SERVO[i];
-        if (servo_read_limits(s, &demo->min[i], &demo->max[i]) != 0) {
-            LOG("demo: ID %u limits no reply", s->id);
+        int rc=-1;
+        for (unsigned attempt=0;attempt<3 && rc<0;attempt++) {
+            sys_wait_ms(attempt ? 18 : 2);
+            if (sys_aborted()) return ARM_CYCLE_STOPPED;
+            rc=servo_read_limits(s,&demo->min[i],&demo->max[i]);
+            if (sys_aborted()) return ARM_CYCLE_STOPPED;
+        }
+        if(rc>0){
+            snprintf(detail,sizeof detail,"ID%u status %d",s->id,rc);
+            s_cycle_stage=detail;
+            LOG("servo: %s",detail);
             return ARM_CYCLE_IO;
         }
+        if(rc<0) missing |= 1u<<(s->id-1);
+    }
+    if(missing){
+        snprintf(detail,sizeof detail,"OFF %c%c%c%c%c",missing&1?'1':'-',missing&2?'2':'-',
+                 missing&4?'3':'-',missing&8?'4':'-',missing&16?'5':'-');
+        s_cycle_stage=detail;
+        LOG("servo: %s (no valid read after 3 attempts per missing ID)",detail);
+        return ARM_CYCLE_IO;
     }
     return cycle_plan_ok(demo, true) ? ARM_CYCLE_OK : ARM_CYCLE_BAD_PLAN;
 }

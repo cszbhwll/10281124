@@ -52,12 +52,16 @@ arm_cycle_result_t mission_arm_sequence(const char *order, unsigned *completed)
         const bool back = (step & 1u) != 0;
         arm_cycle_plan_t plan;
         if (!arm_cycle_configured_box_plan(box, back, &plan)) return ARM_CYCLE_BAD_PLAN;
+        display_set_status("ARM");
+        display_note("%u/6   BOX %u / %s",step+1,box,back?"OUT":"IN");
         LOG("start: %u/6 %u 号盒%s", step + 1, box, back ? "送回地面" : "接收地面物料");
         rc = arm_cycle_demo_run(&plan);
         if (rc != ARM_CYCLE_OK) return rc;
         *completed = step + 1;
+        display_set_counts((step+2)/2,(step+1)/2);
     }
     if (sys_aborted()) return ARM_CYCLE_STOPPED;
+    display_set_status("home");
     LOG("start: 最后归位");
     return arm_cycle_demo_home(&home);
 }

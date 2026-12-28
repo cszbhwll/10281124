@@ -1,3 +1,36 @@
-14:19:02  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\serial_tools\..\SmartCar_F407.hex  ->  82432 bytes
-14:19:02  ERROR: cannot open COM5 (close any serial-port program first; is the USB cable in the USB_UART socket?): 使用“0”个参数调用“Open”时发生异常:“端口“COM5”不存在。”
-14:19:02  COM ports on this PC: 
+22:54:26  COM5 not found, using COM9 (the board's USB-serial port)
+22:54:28  HEX file: E:\工创赛文件\github\10281124\SmartCar_F407\Debug\SmartCar_F407.hex  ->  205568 bytes
+22:54:29  bootloader OK (boot line RTS=True, reset line DTR=False)
+22:54:29  chip id 0x413 (0x413 = STM32F405/407)
+22:54:29  erasing flash (about 10-30 s) ...
+22:54:45  erase done
+22:54:46  written 8192 / 205568 bytes
+22:54:47  written 16384 / 205568 bytes
+22:54:49  written 24576 / 205568 bytes
+22:54:50  written 32768 / 205568 bytes
+22:54:51  written 40960 / 205568 bytes
+22:54:52  written 49152 / 205568 bytes
+22:54:53  written 57344 / 205568 bytes
+22:54:54  written 65536 / 205568 bytes
+22:54:55  written 73728 / 205568 bytes
+22:54:57  written 81920 / 205568 bytes
+22:54:58  written 90112 / 205568 bytes
+22:54:59  written 98304 / 205568 bytes
+22:55:00  written 106496 / 205568 bytes
+22:55:01  written 114688 / 205568 bytes
+22:55:02  written 122880 / 205568 bytes
+22:55:03  written 131072 / 205568 bytes
+22:55:04  written 139264 / 205568 bytes
+22:55:06  written 147456 / 205568 bytes
+22:55:07  written 155648 / 205568 bytes
+22:55:08  written 163840 / 205568 bytes
+22:55:09  written 172032 / 205568 bytes
+22:55:10  written 180224 / 205568 bytes
+22:55:11  written 188416 / 205568 bytes
+22:55:12  written 196608 / 205568 bytes
+22:55:13  written 204800 / 205568 bytes
+22:55:14  write done, 205568 bytes
+22:55:39  verify OK
+22:55:42  program started. First output from the board:
+
+22:55:42  DONE

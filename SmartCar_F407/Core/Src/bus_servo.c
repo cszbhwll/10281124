@@ -10,7 +10,7 @@
 #define INST_WRITE       0x03
 #define INST_SYNC_WRITE  0x83
 #define BROADCAST_ID     0xFE
-#define REPLY_TIMEOUT_MS 4
+#define REPLY_TIMEOUT_MS 8
 
 static uint8_t s_last_tx[64];
 static uint16_t s_last_tx_len;
@@ -155,7 +155,8 @@ int servo_read_limits(const servo_t *s, int *min, int *max)
 {
     uint8_t p[2] = { 9, 4 }, r[4];  /* 两个连续的限位字，按舵机系列解码 */
     send_packet(s->uart, s->id, INST_READ, p, 2);
-    if (read_status(s->uart, s->id, r, sizeof r) != 0) return -1;
+    int rc = read_status(s->uart, s->id, r, sizeof r);
+    if (rc != 0) return rc;
     *min = get16(r, s->proto);
     *max = get16(&r[2], s->proto);
     return 0;

@@ -33,6 +33,13 @@ static int          s_nseg, s_iseg;
 static bool         s_active;
 static nav_result_t s_result = NAV_OK;
 static uint32_t     s_seg_t0;
+static float best_error;
+static uint32_t last_gain;
+static void segment_start(void)
+{
+    s_seg_t0 = last_gain = sys_now();
+    best_error = 1e9f;
+}
 static int          s_settled;
 /* 避障：当前是不是在走“规划出来的路线”，目标是哪里（路线被新发现的障碍物挡住时要重新规划） */
 static bool         s_route_on;
@@ -49,7 +56,7 @@ static void bg_start(void)
 {
     s_iseg = 0;
     s_settled = 0;
-    s_seg_t0 = sys_now();
+    segment_start();
     s_result = NAV_OK;
     s_active = s_nseg > 0;
 }
@@ -88,14 +95,20 @@ void nav_update(void)
     if (!s_active) return;
     if (sys_aborted()) { s_result = NAV_ABORTED; nav_cancel(); return; }
     seg_t *g = &s_seg[s_iseg];
-    if ((uint32_t)(sys_now() - s_seg_t0) > NAV_TIMEOUT_MS) {
-        pose_t p = chassis_pose();
+    pose_t p = chassis_pose();
+    float error = hypotf(g->p.x-p.x, g->p.y-p.y) + 100.0f*fabsf(wrap_pi(g->p.th-p.th));
+    if (error + 3.0f < best_error) {
+        best_error = error;
+        last_gain = sys_now();
+    }
+    if (sys_now() - s_seg_t0 > NAV_TIMEOUT_MS &&
+        (sys_now() - last_gain > NAV_PROGRESS_GRACE_MS ||
+         sys_now() - s_seg_t0 > NAV_HARD_TIMEOUT_FACTOR*NAV_TIMEOUT_MS)) {
         LOG("nav: 超时 目标(%d,%d) 当前(%d,%d)", (int)g->p.x, (int)g->p.y, (int)p.x, (int)p.y);
         s_result = NAV_TIMEOUT;
         nav_cancel();
         return;
     }
-    pose_t p = chassis_pose();
 
     /* 避障：障碍物地图有变化 → 检查剩下的路线，被挡住就先刹停，停稳后重新规划（会绕到别的车道） */
     if (s_replan_wait) {
@@ -113,7 +126,7 @@ void nav_update(void)
         LOG("避障：前方路线被障碍物挡住，刹车后重新规划");
         s_replan_wait = true;
         s_replan_t0 = sys_now();
-        s_seg_t0 = sys_now();
+        segment_start();
         chassis_set_velocity(0, 0, 0);
         return;
     }
@@ -135,7 +148,7 @@ void nav_update(void)
     if (done) {
         if (++s_iseg >= s_nseg) { s_active = false; s_nseg = 0; s_route_on = false; if (!g->pass) chassis_set_velocity(0, 0, 0); return; }
         s_settled = 0;
-        s_seg_t0 = sys_now();
+        segment_start();
         g = &s_seg[s_iseg];
         ex = g->p.x - p.x; ey = g->p.y - p.y; dist = hypotf(ex, ey); eth = wrap_pi(g->p.th - p.th);
     }

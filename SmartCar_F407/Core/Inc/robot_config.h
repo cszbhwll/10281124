@@ -33,6 +33,7 @@
 #define MOTOR_DRV_I2C_ADDR       0x34      /* 7 位地址 */
 #define MOTOR_DRV_TYPE           3         /* 【确认】电机类型寄存器值：0无编码器 1TT 2N20 3JGB；25GA370 霍尔编码器先按 3 试 */
 #define MOTOR_DRV_ENC_POLARITY   0         /* 【标定】编码器极性 0/1：电机越转越快停不下来时改成另一个值 */
+#define MOTOR_DRV_IO_RETRIES     2u        /* 单次 I²C 读写失败后的重试次数，持续失败才结束联动 */
 #if SERVO_TEST_MODE
 #define MOTOR_SPEED_LIMIT        30    /* GroundButtons_F407 */
 #else
@@ -80,6 +81,8 @@
 #define NAV_PASS_TOL_MM          40.0f     /* 途经点（不停车）容差 */
 #define NAV_LANE_MARGIN_MM       30.0f     /* 规划路线时车身四周额外留的安全距离 */
 #define NAV_TIMEOUT_MS           8000      /* 单段走位超时 */
+#define NAV_PROGRESS_GRACE_MS    1600u     /* 仍有新进展时，无进展计时允许更长 */
+#define NAV_HARD_TIMEOUT_FACTOR  3u        /* 最长等待 = NAV_TIMEOUT_MS * 本系数 */
 #if SERVO_TEST_MODE
 #define NAV_KP_POS               7.4f
 #define NAV_KP_ANG               7.0f
@@ -87,6 +90,20 @@
 #define NAV_KP_POS               3.0f      /* 位置比例系数：误差 1mm → 3mm/s */
 #define NAV_KP_ANG               3.5f      /* 角度比例系数 */
 #endif
+
+/*
+ * 停车确认参数。目标是把"控制器已收零速、编码器只有少量抖动"的情况尽快
+ * 判为停稳，同时继续拒绝持续蠕动。40ms 采样、80ms 完全静止窗口是主判据；
+ * 舵机/电机驱动板有 ±4 格抖动时，可用 260ms 有界窗口确认，不再是 ±2 格。
+ */
+#define CHASSIS_PARK_SAMPLE_MS         40u
+#define CHASSIS_PARK_QUIET_MS          80u
+#define CHASSIS_PARK_TIMEOUT_MS        4000u
+#define CHASSIS_PARK_REZERO_FIRST_MS   160u
+#define CHASSIS_PARK_REZERO_MS         300u
+#define CHASSIS_PARK_JITTER_COUNTS     4
+#define CHASSIS_PARK_JITTER_HOLD_MS    260u
+#define CHASSIS_PARK_JITTER_SETTLE_MS  80u
 
 /* ======================= 3. 机械臂（3×ST3215 + 2×SC09） ======================= */
 /* 舵机 ID（出厂多为 1，需要先用 `sid` 命令逐个改 ID，一次只接一个舵机） */
@@ -160,21 +177,16 @@
 #define ARM_CYCLE_DEMO_GRIP_OPEN_RAW     GRIP_RAW_OPEN
 #define ARM_CYCLE_DEMO_OPEN_TOL          ARM_CYCLE_GRIP_OPEN_TOL
 #define ARM_CYCLE_DEMO_GRIP_CLOSE_RAW    GRIP_RAW_CLOSE
-#define ARM_CYCLE_DEMO_CLOSE_TOL         40 /* 目标750，实测715；桌面演示接受710及以上 */
-#define ARM_CYCLE_DEMO_GRIP_STEP_MAX (ARM_CYCLE_DEMO_GRIP_CLOSE_RAW - ARM_CYCLE_DEMO_GRIP_OPEN_RAW)
+#define ARM_CYCLE_DEMO_CLOSE_TOL         40 /* position counts below close target */
 #define ARM_CYCLE_YAW_COMMAND_SPAN 1800   /* 运动中接上最终目标，每次写入小于半圈 */
-#define ARM_CYCLE_DEMO_GRIP_SEGMENTS_MAX 8
 #define ARM_CYCLE_DEMO_HOME_ON_BOOT 1      /* 台架空载，已知姿态才自动归位；开机按住 KEY2 跳过 */
 #define ARM_CYCLE_BOOT_WRIST_RECOVERY_RAW { 3791, 3697, 2204 } /* 只在已读到的三轴姿态附近退出腕部上限 */
 #define ARM_CYCLE_BOOT_CLEAR_START_RAW { 3791, 3697, 2204, 995 } /* 11-21 用户确认当前桌面路径净空 */
 #define ARM_CYCLE_HOME_LOAD_STOP 900     /* 归位时电机输出停止阈值，不是力矩单位 */
 #define ARM_CYCLE_HOME_TEMP_STOP 55
-#define ARM_CYCLE_DEMO_PITCH_TOL  12
 #define ARM_CYCLE_DEMO_PLACE_ABOVE_PITCH_RAW 910 /* 桌面放料侧腕部 917～921 已实际出现 */
-/* 2026-11-23 按用户要求放宽台架保护（"不要太保守"）：
- *   夹爪输出停止 650→950、高输出窗口 800→900（持续 180→400ms）、更高输出立即停 900→1000、
- *   夹爪温度 40→60°C。仍是软件阈值，不是舵机额定值；950 是上位天花板，稳态靠下面的
- *   HOLD_OUTPUT/TRIM 自适应回退到 ~750~900。连续带料夹持后先摸夹爪温度再继续。 */
+/* 夹爪保护只保留严重过载/过热：输出>900 持续400ms 或>=1000 立即停，温度>=60°C停。
+ * 不再根据输出反复重算夹爪目标；正常夹住时直接用最终开口/夹紧命令。 */
 #define ARM_CYCLE_DEMO_GRIP_MAX_TEMP 60    /* 台架停止温度（原 40）；SC09 实测温度，不是额定值 */
 #define ARM_CYCLE_GRIP_LOAD_RAW   (-1)
 #define ARM_CYCLE_CONTACT_MIN     (-1)
@@ -183,8 +195,6 @@
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH 900 /* 高输出只允许短暂经过（原 800） */
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP 1000 /* 更高输出立即停止（原 900）；须大于上面的 LOAD_STOP */
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_MS   400u /* 高输出容忍时间（原 180） */
-#define ARM_CYCLE_DEMO_GRIP_HOLD_OUTPUT 750 /* 读到偏高输出时，回到的参考值 */
-#define ARM_CYCLE_DEMO_GRIP_HOLD_TRIM   12  /* 合爪目标最多减 12 格，仍保持合爪 */
 
 
 #define ARM_BASE_X_MM            45.0f     /* 回转轴在车体坐标中的位置：偏车头 */
@@ -235,7 +245,7 @@
 /* 夹爪 SC09 原始位置——【标定】 */
 #define GRIP_RAW_OPEN                    400 /* 2026-11-25 新装配开爪目标，实测407 */
 #define GRIP_RAW_CLOSE_TRIAL_MAX 1003      /* 2026-11-19 ID4 试调上限：空载反馈1002，卸力后仍为1002；非夹持设定 */
-#define GRIP_RAW_CLOSE                   750 /* 2026-11-25 新装配合爪目标，实测715 */
+#define GRIP_RAW_CLOSE                   750 /* 舵机4(SC09夹爪)关闭目标：按现场要求设为750 */
 /* 2026-11-13：向980分段试探，在实际目标964、反馈约910时，负载幅值840超过测试阈值650，已自动卸力。
  * 用户补充：继续加紧后夹持已有改善，后续增加防滑材料；最终夹持值、重复开合和空夹判断留待复测。
  * 650是本轮测试软件停止阈值，非舵机额定极限；loadRaw去方向位后反映电机PWM控制输出，非夹持力测量。
@@ -248,9 +258,30 @@
 /* 舵机运动速度（计数/秒）与加速度 */
 #define ARM_SPEED_RAW_PER_S      3000      /* 约 246°/s；ST3215 12V 空载最快约 3070（0.222s/60°） */
 #define ARM_ACC                  230       /* 加速度，单位 100步/s²（最大 254）：200 → 约 0.14s 加到最快 */
+/*
+ * 实车反馈容错。ST3215 每格约 0.088°，16 格约 1.4°；SC09 俯仰每格约
+ * 0.293°，12 格约 3.5°。原 8/5 格会把已基本到位、只是有静差或 moving
+ * 标志回零慢的轴误判为超时。过载、超温、行程和真正的堵转检测不在这里放宽。
+ */
+#define ARM_POS_TOL_YAW_COUNTS     16
+#define ARM_POS_TOL_SHOULDER_COUNTS 16
+#define ARM_POS_TOL_ELBOW_COUNTS   16
+#define ARM_POS_TOL_PITCH_COUNTS   12
+#define ARM_POS_TOL_GRIP_COUNTS    16
+/* 高位/中途过渡点只需离开和到达过程安全，不要求与示教表逐格相等。 */
+#define ARM_TRANSIT_TOL_YAW_COUNTS      20
+#define ARM_TRANSIT_TOL_SHOULDER_COUNTS 20
+#define ARM_TRANSIT_TOL_ELBOW_COUNTS    20
+#define ARM_TRANSIT_TOL_PITCH_COUNTS    14
+#define ARM_STALL_GRACE_MS         1600u   /* 位置持续有进展时的宽限 */
+#define ARM_TIMEOUT_FACTOR         4u      /* 最长等待 = 运动时间*系数 + 余量 */
+#define ARM_TIMEOUT_EXTRA_MS       6000u
+#define ARM_POS_STABLE_SAMPLES     6u      /* MOVING 位粘滞时，位置连续不变的兜底采样数 */
+#define ARM_READ_RETRIES           2u      /* 单次 I²C/串口反馈偶发丢失时的重读次数 */
+#define ARM_MANUAL_TOL_COUNTS      8       /* smove 单轴手动调节的到位容差 */
 /* Station runs only, in servo ticks/s. Keep calibration and boot speeds separate. */
-#define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1400 }
-#define FIELD_OPEN_SPEED    1550
+#define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1800 } /* Field grip: preserve travel time for 350 counts open-to-close. */
+#define FIELD_OPEN_SPEED    1993
 #define FIELD_ST_ACC        ARM_ACC
 #define GRIP_TIME_MS             350       /* 夹爪开合等待时间 */
 
@@ -286,6 +317,27 @@
 #define TURNTABLE_VISION_AGE_MS  300       /* 只使用最近收到的帧 */
 #define TURNTABLE_VISION_MAX_OFFSET_MM 75.0f /* 初始筛选范围；实机需按停车位与相机实测 */
 #define QR_TIMEOUT_MS            6000      /* 读二维码超时 */
+#define QR_SEARCH_SLICE_MS       2000u     /* 沿二维码板搜索时每个位置的等待 */
+
+/*
+ * 五轴视觉—底盘闭环。相机每一帧直接作为一次观测：圆环帧先校正车体位姿/
+ * 里程计，再按偏差驱动底盘；每次移动后只接受时间戳更新的下一帧，不拿
+ * 移动前的旧帧确认新位置。TT 不能被当成固定地标（转盘会转），只做相对
+ * 视觉伺服；圆环带 dth 时同时校朝向。阈值可调，但错误颜色/坏帧/过期帧
+ * 仍会拒绝，避免拿垃圾数据开车。
+ */
+#define VISION_ALIGN_TOL_MM             8.0f
+#define VISION_ALIGN_MAX_STEP_MM        40.0f
+#define VISION_ALIGN_MAX_CORRECTIONS    8u
+#define VISION_RING_ALIGN_TIMEOUT_MS    10000u
+#define VISION_VERIFY_TIMEOUT_MS        5000u
+#define VISION_ALIGN_FRAME_AGE_MS       500u
+#define VISION_RING_MAX_OFFSET_MM       75.0f
+#define VISION_ALIGN_ANG_TOL_DEG        1.0f
+#define VISION_USE_DTH                  1    /* OpenMV 已能发真实 dth 时使用；固定 0 会被忽略 */
+#define VISION_DTH_TRUST_MIN_DEG        0.25f /* 当前相机部分版本固定发 0，不能拿它覆盖航向 */
+#define VISION_POSE_LOG_MIN_MM          1.0f
+#define VISION_POSE_LOG_MIN_DEG         0.2f
 
 /* ======================= 6. 避障：VL53L0X 激光测距（940nm 红外）×8，经 TCA9548A 多路开关接 I2C ======================= */
 /*
