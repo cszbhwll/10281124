@@ -48,7 +48,7 @@ void app_main(void)
 
 #if SERVO_TEST_MODE
     motor_drv_init(); /* 上电置零。未接驱动板仍能独立调臂，行车命令会重新探测。 */
-    LOG("固件：SmartCar F407 Unified v1.5.0，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
+    LOG("固件：SmartCar F407 Unified v1.5.6，底盘+视觉+五轴，ST 1/2/3，夹爪 SC 4，俯仰 SC 5");
 #if ARM_CYCLE_DEMO_HOME_ON_BOOT
     LOG("==== 五轴联动：从已记录的路线或确认净空的姿态上电归位 ====");
     if (!port_key_down(PORT_KEY_AUX)) {

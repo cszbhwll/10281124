@@ -50,10 +50,12 @@ static const char *translate(const char *s) {
         {"READY Z1","待机 / 1 区"},{"READY Z2","待机 / 2 区"},{"BOOT","系统启动"},{"HOME CHECK","开机归位"},
         {"home","机械臂归位"},{"preflight","启动检查"},{"forward A","前进 A"},
         {"forward B","前进 B"},{"parked: box round trip","停车取放"},{"camera link","相机连接"},
+        {"link","行驶取放"},
         {"camera","视觉检测"},{"QR","读取任务码"},{"tt","转盘取料"},{"rough","粗加工"},
-        {"stash","暂存区"},{"stack","码垛"},{"return","返回启停区"},{"ok","完成"},
+        {"stash","暂存区"},{"stack","码垛"},{"unstack","取回"},{"return","返回启停区"},{"ok","完成"},
         {"failed","任务失败"},{"stopped","已停止"},{"time","时间不足"},{"jog","底盘点动"},
         {"align","视觉对准"},{"station","工位取放"},{"track CCW","底盘左转"},
+        {"race","任务启动"},{"rehearse","演示"},
         {"ARM","机械臂取放"},{"DEMO","空载演示"},{"time: return","提前返程"}
     };
     for(unsigned i=0;i<sizeof names/sizeof names[0];i++) if(!strcmp(s,names[i][0]))return names[i][1];

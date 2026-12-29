@@ -262,6 +262,28 @@ static bool station_plan(int k, unsigned box, bool unload, arm_cycle_plan_t *p)
     return true;
 }
 
+/* 单次码垛：低位必须已示教；above 未示教时不伪造，交给收臂高位低速下探。 */
+static bool stack_plan(unsigned box, arm_cycle_plan_t *p, bool *has_above)
+{
+    const station_t *s = &sites[SITE_STACK];
+    bool above = recorded(&s->above);
+    if (!recorded(&s->low) || !arm_cycle_stack_plan(box, &s->low, above ? &s->above : NULL, p))
+        return false;
+    if (has_above) *has_above = above;
+    return true;
+}
+
+/* 反向码垛：同样只依赖实测低位；above 未示教时从收臂高位低速下探。 */
+static bool unstack_plan(unsigned box, arm_cycle_plan_t *p, bool *has_above)
+{
+    const station_t *s = &sites[SITE_STACK];
+    bool above = recorded(&s->above);
+    if (!recorded(&s->low) || !arm_cycle_unstack_plan(box, &s->low, above ? &s->above : NULL, p))
+        return false;
+    if (has_above) *has_above = above;
+    return true;
+}
+
 /* Stay folded on the last working heading during a course. No intermediate
  * home extension between stations. The reverse-route engine holds this
  * folded shape during every yaw change, including the first and last. */
@@ -690,6 +712,8 @@ void integrated_help(void)
     LOG("camera ping|qr|tt|ring   只查视觉。align tt <颜色1-6> 或 align ring <环号1-3> 会移动车身");
     LOG("teach tt|rough|stash|stack low|above  只读示教，断电丢失；rcheck 查看");
     LOG("station <工位> take|put <盒1-3> <颜色或环号>  停车点对准并单次转运");
+    LOG("stack <1-3>         从指定车载盒取料，送到码垛低位张爪并安全归位");
+    LOG("unstack <1-3>       反向码垛：从码垛低位取回物料，放入指定盒并安全归位");
     LOG("rehearse <1|2>      实车全程联调，两批24次转运后返程，不按3分钟提前返程");
     LOG("race <1|2>          从启停区扫码执行两批比赛。rstatus 查看上次联动");
 }
@@ -718,8 +742,8 @@ bool integrated_command(int n, char **a)
         }
         return true;
     }
-    enum { JOG, LINK, TRACK, CAMERA, ALIGN, STATION, RACE, REHEARSE, COUNT };
-    static const char *const commands[] = {"jog","link","track","camera","align","station","race","rehearse"};
+    enum { JOG, LINK, TRACK, CAMERA, ALIGN, STATION, STACK, UNSTACK, RACE, REHEARSE, COUNT };
+    static const char *const commands[] = {"jog","link","track","camera","align","station","stack","unstack","race","rehearse"};
     int op = 0;
     while (op < COUNT && strcmp(cmd,commands[op])) ++op;
     if (op == COUNT) return false;
@@ -747,11 +771,22 @@ bool integrated_command(int n, char **a)
         target = number(a[4], k == SITE_TT ? 6 : 3);
         valid = k < SITE_COUNT && (unload || !strcmp(a[2],"take")) &&
                 (k != SITE_TT || !unload) && (k < SITE_STASH || unload) && box && target;
+    } else if (op == STACK && n == 2) {
+        box = number(a[1],3);
+        valid = box != 0;
+    } else if (op == UNSTACK && n == 2) {
+        box = number(a[1],3);
+        valid = box != 0;
     } else if (course_cmd && n == 2) {
         zone = number(a[1],2);
         valid = zone != 0;
     }
-    if (!valid) { integrated_help(); return true; }
+    if (!valid) {
+        if (op == STACK) LOG("用法：stack <1|2|3>  从指定盒取料，码垛张爪后安全归位");
+        if (op == UNSTACK) LOG("用法：unstack <1|2|3>  从码垛低位取回物料，放入指定盒后安全归位");
+        integrated_help();
+        return true;
+    }
     if (port_key_down(PORT_KEY_AUX)) { LOG("KEY2 held"); return true; }
     sys_set_abort(false);
     uint32_t t = sys_now();
@@ -779,6 +814,22 @@ bool integrated_command(int n, char **a)
         goto done;
     }
     if (course_cmd && !ready_plans()) goto done;
+    arm_cycle_plan_t stack, unstack;
+    if (op == STACK) {
+        bool has_above = false;
+        if (!stack_plan(box, &stack, &has_above) || !arm_check_plan(&stack)) {
+            LOG("stack: 码垛低位/盒取料点或舵机限位无效，未下发动作");
+            goto done;
+        }
+        if (!has_above) LOG("stack: stack above 未示教；使用收臂高位和低速下探，工位仍不完整");
+    } else if (op == UNSTACK) {
+        bool has_above = false;
+        if (!unstack_plan(box, &unstack, &has_above) || !arm_check_plan(&unstack)) {
+            LOG("unstack: 码垛低位/盒放置点或舵机限位无效，未下发动作");
+            goto done;
+        }
+        if (!has_above) LOG("unstack: stack above 未示教；使用收臂高位和低速下探，工位仍不完整");
+    }
     if (course_cmd || op == STATION || op == ALIGN) {
         phase("camera link");
         if (!vision_ping()) goto done;
@@ -821,6 +872,16 @@ bool integrated_command(int n, char **a)
     else if (op == LINK || op == TRACK) ok = ground_route(box,op == TRACK);
     else if (op == ALIGN) ok = align_target(tt,target,tt ? SITE_TT : nearest_ring_site(target),false);
     else if (op == STATION) ok = operate(k,unload,box,target,0) && finish_parked();
+    else if (op == STACK) {
+        display_note("STACK %u", box);
+        ok = arm_result_ok(arm_cycle_stack_run(&stack));
+        if (ok) { display_set_counts(0,1); display_note("STACK %u / HOME OK", box); }
+    }
+    else if (op == UNSTACK) {
+        display_note("UNSTACK %u", box);
+        ok = arm_result_ok(arm_cycle_unstack_run(&unstack));
+        if (ok) { display_set_counts(1,0); display_note("UNSTACK %u / HOME OK", box); }
+    }
     else if (course_cmd) ok = course(zone);
 done:
     if (op != CAMERA) {
