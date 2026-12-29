@@ -594,11 +594,12 @@ static unsigned run_arm_box_tests(bool to_ground)
     const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
     /* 预期值来自本轮分别记录的实机姿态。 */
     static const arm_cycle_pose_t box_pick[] = {
-        { {713, 2498, 694, 326} }, { {238, 2905, 743, 522} }, { {3839, 2473, 685, 330} },
+        { ARM_CYCLE_BOX1_PICK_RAW }, { ARM_CYCLE_BOX2_PICK_RAW }, { ARM_CYCLE_BOX3_PICK_RAW },
     };
     static const arm_cycle_pose_t box_place[] = {
-        { {713, 2498, 694, 326} }, { {238, 2905, 743, 522} }, { {3839, 2473, 685, 330} },
+        { ARM_CYCLE_BOX1_PLACE_RAW }, { ARM_CYCLE_BOX2_PLACE_RAW }, { ARM_CYCLE_BOX3_PLACE_RAW },
     };
+    const arm_cycle_pose_t ground = { ARM_CYCLE_GROUND_RAW };
     arm_cycle_plan_t previous;
     unsigned failed = 0;
     for (unsigned box = 1; box <= 3; box++) {
@@ -639,8 +640,8 @@ static unsigned run_arm_box_tests(bool to_ground)
         }
         const arm_cycle_pose_t *box_expected = to_ground ? &box_pick[box - 1] : &box_place[box - 1];
         const arm_cycle_pose_t *box_actual = to_ground ? &plan.pick : &plan.place;
-        pass &= abs(first_yaw - (to_ground ? box_expected->raw[0] : 1757)) <= ARM_POS_TOL_YAW_COUNTS;
-        pass &= last_yaw == (to_ground ? 1757 : box_expected->raw[0]) && sim_arm_last_release_pose(&release);
+        pass &= abs(first_yaw - (to_ground ? box_expected->raw[0] : ground.raw[0])) <= ARM_POS_TOL_YAW_COUNTS;
+        pass &= last_yaw == (to_ground ? ground.raw[0] : box_expected->raw[0]) && sim_arm_last_release_pose(&release);
         for (int j = 0; j < ARM_CYCLE_AXES; j++) {
             pass &= box_actual->raw[j] == box_expected->raw[j];
             pass &= release.raw[j] == plan.place.raw[j];
@@ -660,12 +661,19 @@ static bool verify_lift_trace(int yaw, bool direct_pick)
     bool closed = false, lifted = false;
     int grip;
     arm_cycle_pose_t goal;
+    const arm_cycle_pose_t ground = { ARM_CYCLE_GROUND_RAW };
+    const arm_cycle_pose_t above = { ARM_NEW_PICK_ABOVE_RAW };
     for (unsigned i = 0; sim_arm_goal(i, &goal, &grip); ++i) {
         const int *v = goal.raw;
         if (direct_pick && !closed) {
-            if (v[0] != 1757 || v[1] < 3751 || v[1] > 3758 || v[2] < 1513 ||
-                v[2] > 1531 || v[3] < 455 || v[3] > 525) return false;
-            if (grip > 400 && (v[1] != 3751 || v[2] != 1513 || v[3] != 455)) return false;
+            if (v[0] != ground.raw[0]) return false;
+            for (int j = 1; j < ARM_CYCLE_AXES; ++j) {
+                int lo = ground.raw[j] < above.raw[j] ? ground.raw[j] : above.raw[j];
+                int hi = ground.raw[j] > above.raw[j] ? ground.raw[j] : above.raw[j];
+                if (v[j] < lo || v[j] > hi) return false;
+            }
+            if (grip > GRIP_RAW_OPEN && (v[1] != ground.raw[1] ||
+                v[2] != ground.raw[2] || v[3] != ground.raw[3])) return false;
         }
         if (grip == GRIP_RAW_CLOSE) closed = true;
         if (closed && !lifted) {
@@ -679,6 +687,7 @@ static bool verify_lift_trace(int yaw, bool direct_pick)
 static unsigned run_ground_repick_tests(void)
 {
     const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    const arm_cycle_pose_t ground = { ARM_CYCLE_GROUND_RAW };
     unsigned failed = 0;
     for (unsigned src = 1; src <= 3; ++src) for (unsigned dst = 1; dst <= 3; ++dst) {
         arm_cycle_plan_t drop, take;
@@ -692,7 +701,7 @@ static unsigned run_ground_repick_tests(void)
         bool ok = arm_cycle_demo_run(&drop) == ARM_CYCLE_OK &&
                   verify_lift_trace(drop.pick.raw[0], false);
         sim_arm_trace_reset();
-        ok &= arm_cycle_demo_run(&take) == ARM_CYCLE_OK && verify_lift_trace(1757, true);
+        ok &= arm_cycle_demo_run(&take) == ARM_CYCLE_OK && verify_lift_trace(ground.raw[0], true);
         printf("%s direct ground repick %u -> %u\n", ok ? "PASS" : "FAIL", src, dst);
         if (!ok) ++failed;
     }
@@ -736,9 +745,212 @@ static bool issue(const char *cmd, const char *want, int count)
     return ok;
 }
 
+/* 5 号俯仰舵机在从 2 号盒取出时必须慢转：演示/场上两条真实执行路径都检查
+ * 实际下发的速度，防止“缓抬”只写在宏里却被 carrying=false 或 fold 优化绕过。 */
+static unsigned run_arm_extraction_speed_tests(void)
+{
+    const sim_cfg_t cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
+    static const int lift_joint[] = ARM_BOX_LIFT_JOINT_RAW;
+    static const int transfer_joint[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    static const int demo_speed[] = ARM_BOX_EXTRACT_SPEED;
+    static const int field_speed[] = ARM_BOX_EXTRACT_FIELD_SPEED;
+    unsigned failed = 0;
+    for (int field = 0; field <= 1; ++field) {
+        arm_cycle_plan_t plan;
+        if (!arm_cycle_configured_box_plan(2, true, &plan)) return failed + 1;
+        plan.field_motion = field != 0;
+        plan.reject_empty = field != 0;
+        sim_init(&cfg);
+        sys_init();
+        sys_set_abort(false);
+        sim_arm_fixture(&plan, false);
+        sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 35);
+        arm_cycle_result_t rc = arm_cycle_demo_run(&plan);
+        const int limit = field ? field_speed[3] : demo_speed[3];
+        const int target = field ? transfer_joint[2] : lift_joint[2];
+        bool saw_lift_angle = false, speed_ok = true;
+        int goal, speed;
+        for (unsigned i = 0; sim_arm_pitch_write(i, &goal, &speed); ++i) {
+            if (goal != target) continue;
+            saw_lift_angle = true;
+            if (speed <= 0 || speed > limit) speed_ok = false;
+        }
+        bool pass = rc == ARM_CYCLE_OK && saw_lift_angle && speed_ok;
+        printf("%s %s box2 extraction moves ID5 to %d at <=%d counts/s (result=%d)\n",
+               pass ? "PASS" : "FAIL", field ? "field" : "demo", target, limit, (int)rc);
+        if (!pass) ++failed;
+    }
+    return failed;
+}
+
+static bool pose_is(const arm_cycle_pose_t *a, const arm_cycle_pose_t *b)
+{
+    for (int i = 0; i < ARM_CYCLE_AXES; ++i) if (a->raw[i] != b->raw[i]) return false;
+    return true;
+}
+
+static bool stack_sequence_ok(unsigned box)
+{
+    static const arm_cycle_pose_t picks[] = {
+        { ARM_CYCLE_BOX1_PICK_RAW }, { ARM_CYCLE_BOX2_PICK_RAW }, { ARM_CYCLE_BOX3_PICK_RAW },
+    };
+    const arm_cycle_pose_t low = {{1728, 3406, 1035, 525}};
+    const arm_cycle_pose_t home = { ARM_HOME_RAW };
+    const int lift[] = ARM_BOX_LIFT_JOINT_RAW;
+    const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    arm_cycle_pose_t lift_pose = {{picks[box - 1].raw[0], lift[0], lift[1], lift[2]}};
+    arm_cycle_pose_t folded = {{low.raw[0], transfer[0], transfer[1], transfer[2]}};
+    int pick_i = -1, lift_i = -1, low_i = -1, release_i = -1, fold_i = -1, home_i = -1;
+    bool home_before_pick = false, empty_after_release = true;
+    arm_cycle_pose_t pose, last = {{0}};
+    int grip, last_grip = -1;
+    for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i) {
+        if (pick_i < 0 && pose_is(&pose, &picks[box - 1]) && grip == GRIP_RAW_OPEN) {
+            pick_i = (int)i;
+            for (unsigned k = 0; k < i; ++k) {
+                arm_cycle_pose_t before;
+                int g;
+                if (sim_arm_goal(k, &before, &g) && pose_is(&before, &home) && g == GRIP_RAW_OPEN)
+                    home_before_pick = true;
+            }
+        }
+        if (pick_i >= 0 && lift_i < 0 && pose_is(&pose, &lift_pose) && grip == GRIP_RAW_CLOSE)
+            lift_i = (int)i;
+        if (lift_i >= 0 && low_i < 0 && pose_is(&pose, &low) && grip == GRIP_RAW_CLOSE)
+            low_i = (int)i;
+        if (low_i >= 0 && release_i < 0 && pose_is(&pose, &low) && grip == GRIP_RAW_OPEN)
+            release_i = (int)i;
+        if (release_i >= 0 && fold_i < 0 && pose_is(&pose, &folded) && grip == GRIP_RAW_OPEN)
+            fold_i = (int)i;
+        if (release_i >= 0 && home_i < 0 && pose_is(&pose, &home) && grip == GRIP_RAW_OPEN)
+            home_i = (int)i;
+        if (release_i >= 0 && grip == GRIP_RAW_CLOSE) empty_after_release = false;
+        last = pose; last_grip = grip;
+    }
+    return home_before_pick && pick_i >= 0 && lift_i > pick_i && low_i > lift_i &&
+           release_i > low_i && fold_i > release_i && home_i > fold_i &&
+           empty_after_release && pose_is(&last, &home) && last_grip == GRIP_RAW_OPEN;
+}
+
+/* 从盒内取料抬升时，5 号俯仰舵机必须实际按缓抬上限下发，不是只在宏里。 */
+static bool stack_pitch_gentle_ok(void)
+{
+    static const int lift[] = ARM_BOX_LIFT_JOINT_RAW;
+    static const int speed[] = ARM_BOX_EXTRACT_SPEED;
+    bool saw = false;
+    int goal, actual;
+    for (unsigned i = 0; sim_arm_pitch_write(i, &goal, &actual); ++i) {
+        if (goal != lift[2]) continue;
+        saw = true;
+        if (actual <= 0 || actual > speed[3]) return false;
+    }
+    return saw;
+}
+
+static bool stack_low_goal_seen(void)
+{
+    const arm_cycle_pose_t low = {{1728, 3406, 1035, 525}};
+    arm_cycle_pose_t pose;
+    int grip;
+    for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i)
+        if (pose_is(&pose, &low)) return true;
+    return false;
+}
+
+static int arm_last_goal_grip(void)
+{
+    arm_cycle_pose_t pose;
+    int grip = -1;
+    for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i) {}
+    return grip;
+}
+
+static bool unstack_sequence_ok(unsigned box)
+{
+    static const arm_cycle_pose_t places[] = {
+        { ARM_CYCLE_BOX1_PLACE_RAW }, { ARM_CYCLE_BOX2_PLACE_RAW }, { ARM_CYCLE_BOX3_PLACE_RAW },
+    };
+    const arm_cycle_pose_t low = {{1728, 3406, 1035, 525}};
+    const arm_cycle_pose_t ground = { ARM_CYCLE_GROUND_RAW };
+    const arm_cycle_pose_t home = { ARM_HOME_RAW };
+    const arm_cycle_pose_t box2_pick = { ARM_CYCLE_BOX2_PICK_RAW };
+    const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    arm_cycle_pose_t box_place = places[box - 1];
+    arm_cycle_pose_t folded = {{box_place.raw[0], transfer[0], transfer[1], transfer[2]}};
+    int low_open_i = -1, low_close_i = -1, box_close_i = -1, release_i = -1;
+    int fold_i = -1, home_i = -1;
+    bool home_before = false, ground_seen = false, wrong_box_pick = false;
+    arm_cycle_pose_t pose, last = {{0}};
+    int grip, last_grip = -1;
+    for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i) {
+        if (pose_is(&pose, &ground)) ground_seen = true;
+        /* 2 号盒放置点与夹取点不同；反向码垛只能到放置点，不能回夹取点。 */
+        if (box == 2 && pose_is(&pose, &box2_pick)) wrong_box_pick = true;
+        if (low_open_i < 0 && pose_is(&pose, &low) && grip == GRIP_RAW_OPEN) {
+            low_open_i = (int)i;
+            for (unsigned k = 0; k < i; ++k) {
+                arm_cycle_pose_t before;
+                int g;
+                if (sim_arm_goal(k, &before, &g) && pose_is(&before, &home) && g == GRIP_RAW_OPEN)
+                    home_before = true;
+            }
+        }
+        if (low_open_i >= 0 && low_close_i < 0 && pose_is(&pose, &low) && grip == GRIP_RAW_CLOSE)
+            low_close_i = (int)i;
+        if (low_close_i >= 0 && box_close_i < 0 && pose_is(&pose, &box_place) && grip == GRIP_RAW_CLOSE)
+            box_close_i = (int)i;
+        if (box_close_i >= 0 && release_i < 0 && pose_is(&pose, &box_place) && grip == GRIP_RAW_OPEN)
+            release_i = (int)i;
+        if (release_i >= 0 && fold_i < 0 && pose_is(&pose, &folded) && grip == GRIP_RAW_OPEN)
+            fold_i = (int)i;
+        if (release_i >= 0 && home_i < 0 && pose_is(&pose, &home) && grip == GRIP_RAW_OPEN)
+            home_i = (int)i;
+        last = pose; last_grip = grip;
+    }
+    return home_before && low_open_i >= 0 && low_close_i > low_open_i &&
+           box_close_i > low_close_i && release_i > box_close_i && fold_i > release_i &&
+           home_i > fold_i && !ground_seen && !wrong_box_pick &&
+           pose_is(&last, &home) && last_grip == GRIP_RAW_OPEN;
+}
+
+static bool unstack_pitch_ok(void)
+{
+    const arm_cycle_pose_t low = {{1728, 3406, 1035, 525}};
+    const int fold_pitch = 350;
+    static const int stack_speed[] = ARM_STACK_SPEED;
+    static const int extract_speed[] = ARM_BOX_EXTRACT_SPEED;
+    bool saw_low = false, saw_fold = false;
+    int goal, speed;
+    for (unsigned i = 0; sim_arm_pitch_write(i, &goal, &speed); ++i) {
+        if (!saw_low && goal == low.raw[3]) {
+            if (speed <= 0 || speed > stack_speed[3]) return false;
+            saw_low = true;
+            continue;
+        }
+        if (saw_low && !saw_fold && goal == fold_pitch) {
+            if (speed <= 0 || speed > extract_speed[3]) return false;
+            saw_fold = true;
+        }
+    }
+    return saw_low && saw_fold;
+}
+
+static bool box_place_goal_seen(unsigned box)
+{
+    static const arm_cycle_pose_t places[] = {
+        { ARM_CYCLE_BOX1_PLACE_RAW }, { ARM_CYCLE_BOX2_PLACE_RAW }, { ARM_CYCLE_BOX3_PLACE_RAW },
+    };
+    arm_cycle_pose_t pose;
+    int grip;
+    for (unsigned i = 0; sim_arm_goal(i, &pose, &grip); ++i)
+        if (pose_is(&pose, &places[box - 1])) return true;
+    return false;
+}
+
 static unsigned run_car_tests(void)
 {
     unsigned failed = 0;
+    failed += run_arm_extraction_speed_tests();
     #define TEST(name,expr) do { bool pass = (expr); if (!pass) ++failed; \
         printf("%s %s\n", pass ? "PASS" : "FAIL",name); } while (0)
     const int sag_cases[]={18,20,21,22,23,25,26,32,33,20};
@@ -923,6 +1135,103 @@ static unsigned run_car_tests(void)
     TEST("wrong color",issue("align tt 2","failed",0) && !sim_car_starts());
     car_reset(1,CAM_FROZEN,false,0);
     TEST("single stale frame",issue("align tt 3","failed",0) && !sim_car_starts());
+    car_reset(1,CAM_NORMAL,false,0);
+    /* 码垛指令必须在合成站点示教之前测试：此时只有实测 stack low，above 未示教。 */
+    TEST("stack low only does not make the full station ready", !integrated_stations_ready());
+    {
+        const arm_cycle_pose_t low = {{1728, 3406, 1035, 525}}, zero = {{0}};
+        const arm_cycle_pose_t above = {{1728, 3200, 1000, 500}};
+        const arm_cycle_pose_t wrong_yaw = {{1900, 3200, 1000, 500}};
+        const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+        arm_cycle_plan_t p;
+        TEST("stack plan rejects missing stack low and invalid box numbers",
+             !arm_cycle_stack_plan(1,&zero,NULL,&p) &&
+             !arm_cycle_stack_plan(0,&low,NULL,&p) && !arm_cycle_stack_plan(4,&low,NULL,&p));
+        bool fallback = arm_cycle_stack_plan(1,&low,NULL,&p);
+        TEST("stack low-only plan descends from folded high, never fakes an above",
+             fallback && pose_is(&p.place,&low) && p.place_above.raw[0] == low.raw[0] &&
+             p.place_above.raw[1] == transfer[0] && p.place_above.raw[2] == transfer[1] &&
+             p.place_above.raw[3] == transfer[2] && p.gentle_box_lift && p.stack_motion &&
+             p.reject_empty && p.recovery_checks);
+        TEST("stack plan uses a recorded measured above and rejects a misaligned one",
+             arm_cycle_stack_plan(2,&low,&above,&p) && pose_is(&p.place_above,&above) &&
+             !arm_cycle_stack_plan(1,&low,&wrong_yaw,&p));
+        const arm_cycle_pose_t box2_place = { ARM_CYCLE_BOX2_PLACE_RAW };
+        arm_cycle_pose_t box2_folded = {{box2_place.raw[0], transfer[0], transfer[1], transfer[2]}};
+        TEST("unstack plan rejects missing low/invalid box and targets box place",
+             !arm_cycle_unstack_plan(1,&zero,NULL,&p) &&
+             !arm_cycle_unstack_plan(0,&low,NULL,&p) && !arm_cycle_unstack_plan(4,&low,NULL,&p) &&
+             arm_cycle_unstack_plan(2,&low,NULL,&p) && pose_is(&p.pick,&low) &&
+             pose_is(&p.place,&box2_place) && pose_is(&p.place_above,&box2_folded) &&
+             p.stack_pick_motion && p.gentle_box_lift && p.use_box_lift &&
+             p.reject_empty && p.recovery_checks);
+        TEST("unstack plan uses a recorded above and rejects a misaligned one",
+             arm_cycle_unstack_plan(1,&low,&above,&p) && pose_is(&p.pick_above,&above) &&
+             !arm_cycle_unstack_plan(1,&low,&wrong_yaw,&p));
+    }
+    for (unsigned box = 1; box <= 3; ++box) {
+        car_reset(1,CAM_NORMAL,false,0);
+        char cmd[16], label[96];
+        snprintf(cmd,sizeof cmd,"stack %u",box);
+        snprintf(label,sizeof label,"stack %u: test box -> stack low -> release -> folded -> home",box);
+        bool ok = issue(cmd,"ok",0) && stack_sequence_ok(box) && stack_pitch_gentle_ok();
+        TEST(label, ok);
+    }
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_grip_contact_at(0);
+    TEST("stack rejects an empty gripper at close", issue("stack 1","failed",0) &&
+         !strcmp(arm_cycle_last_stage(),"close") && !stack_low_goal_seen());
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_trace_reset();
+    sim_console_feed("stack 4\r\n");
+    console_poll();
+    bool rejected = console_execute_pending();
+    sim_console_feed("stack\r\n");
+    console_poll();
+    rejected = console_execute_pending() && rejected;
+    TEST("stack rejects an invalid box or missing argument without motion",
+         rejected && sim_arm_write_count() == 0 && sim_car_starts() == 0);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_fault(SIM_ARM_STOP,0,7000);
+    TEST("stack emergency stop holds material and never reaches the stack low",
+         issue("stack 1","stopped",0) && !stack_low_goal_seen() &&
+         arm_last_goal_grip() == GRIP_RAW_CLOSE);
+    for (unsigned box = 1; box <= 3; ++box) {
+        car_reset(1,CAM_NORMAL,false,0);
+        char cmd[16], label[96];
+        snprintf(cmd,sizeof cmd,"unstack %u",box);
+        snprintf(label,sizeof label,"unstack %u: stack low -> box place -> release -> home, no ground pick",box);
+        bool ok = issue(cmd,"ok",0) && unstack_sequence_ok(box) && unstack_pitch_ok();
+        TEST(label, ok);
+    }
+    /* 复现实车带料合爪：目标900、实际887、负载225（以及890/180）。 */
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 13);
+    TEST("stack accepts loaded close at 887/load 225",
+         issue("stack 2","ok",0) && stack_sequence_ok(2) && stack_pitch_gentle_ok());
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_grip_contact_at(GRIP_RAW_CLOSE - 10);
+    TEST("unstack accepts loaded close at 890/load 180",
+         issue("unstack 2","ok",0) && unstack_sequence_ok(2) && unstack_pitch_ok());
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_grip_contact_at(0);
+    TEST("unstack rejects an empty stack pick at close", issue("unstack 1","failed",0) &&
+         !strcmp(arm_cycle_last_stage(),"close") && !box_place_goal_seen(1));
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_trace_reset();
+    sim_console_feed("unstack 4\r\n");
+    console_poll();
+    rejected = console_execute_pending();
+    sim_console_feed("unstack\r\n");
+    console_poll();
+    rejected = console_execute_pending() && rejected;
+    TEST("unstack rejects an invalid box or missing argument without motion",
+         rejected && sim_arm_write_count() == 0 && sim_car_starts() == 0);
+    car_reset(1,CAM_NORMAL,false,0);
+    sim_arm_fault(SIM_ARM_STOP,0,7000);
+    TEST("unstack emergency stop holds material and never reaches the box",
+         issue("unstack 1","stopped",0) && !box_place_goal_seen(1) &&
+         arm_last_goal_grip() == GRIP_RAW_CLOSE);
     car_reset(1,CAM_NORMAL,false,0);
     /* Teach synthetic stations through the normal console. These coordinates
        exist only in this PC test process, never in firmware. */
@@ -1229,20 +1538,24 @@ static int run_arm_cycle_tests(void)
     failed += (unsigned)run_arm_demo_tests(false);
     const sim_cfg_t home_cfg = { .seed = 1, .start_zone = 1, .task = "156+123+516+231" };
     for (int manual = 0; manual <= 1; ++manual) {
-        for (int i = 0; i <= 15; ++i) {
+        for (int i = 0; i <= 14; ++i) {
             arm_cycle_plan_t home = arm_calibrated_home_plan(), start = home;
             if (i == 8) start.pick_above = (arm_cycle_pose_t){ ARM_CYCLE_GROUND_RAW };
-            else if (i == 9) start.pick_above = (arm_cycle_pose_t){{1757, 3755, 1522, 490}};
-            else if (i == 10) start.pick_above = (arm_cycle_pose_t){ ARM_NEW_PICK_ABOVE_RAW };
+            else if (i == 9) start.pick_above = (arm_cycle_pose_t){{1731, 3758, 1531, 490}};
+            else if (i == 10) {
+                arm_cycle_pose_t above = { ARM_NEW_PICK_ABOVE_RAW };
+                above.raw[0] = (arm_cycle_pose_t){ ARM_CYCLE_GROUND_RAW }.raw[0];
+                start.pick_above = above;
+            }
             else if (i >= 11) {
-                const int headings[] = {1757,713,238,3839,240};
+                const int headings[] = {1731,731,225,3777};
                 start.pick_above = (arm_cycle_pose_t){{headings[i-11],2496,1117,348}};
             }
             else if (i) {
                 arm_cycle_plan_t box;
                 arm_cycle_configured_box_plan(i == 7 ? 3 : (i - 1) % 3 + 1, false, &box);
                 start.pick_above = i <= 3 ? box.place_above : box.place;
-                if (i == 7) start.pick_above = (arm_cycle_pose_t){{3837,2473,685,328}};
+                if (i == 7) start.pick_above = (arm_cycle_pose_t){{3775,2517,699,333}};
             }
             sim_init(&home_cfg);
             sys_init();
@@ -1250,13 +1563,20 @@ static int run_arm_cycle_tests(void)
             sim_arm_fixture(&start, false);
             arm_cycle_result_t rc = manual ? arm_cycle_home_key(&home) : arm_cycle_demo_home(&home);
             const arm_cycle_pose_t want = { ARM_HOME_RAW };
-            bool ok = rc == ARM_CYCLE_OK && cycle_pose_reached(&want, home.grip_open, false);
+            /* 2号盒放置点已与夹取点分开，不再属于旧自动归位路线；
+               上电时应安全拒绝，手动 KEY1 归位仍须成功。 */
+            const bool distinct_box2_place = !manual && i == 5;
+            bool ok = distinct_box2_place ?
+                (rc == ARM_CYCLE_BAD_START && sim_arm_write_count() == 0) :
+                (rc == ARM_CYCLE_OK && cycle_pose_reached(&want, home.grip_open, false));
             int target;
             arm_cycle_pose_t before;
-            for (unsigned k = 0; sim_arm_yaw_command(k, &target, &before); ++k) {
-                if (abs(target - before.raw[0]) <= 8) continue;
-                for (int j = 1; j < ARM_CYCLE_AXES; ++j)
-                    ok &= abs(before.raw[j] - home.transfer_joint[j - 1]) <= 8;
+            if (!distinct_box2_place) {
+                for (unsigned k = 0; sim_arm_yaw_command(k, &target, &before); ++k) {
+                    if (abs(target - before.raw[0]) <= 8) continue;
+                    for (int j = 1; j < ARM_CYCLE_AXES; ++j)
+                        ok &= abs(before.raw[j] - home.transfer_joint[j - 1]) <= 8;
+                }
             }
             printf("%s calibrated home %s case %d result %d\n", ok ? "PASS" : "FAIL",
                    manual ? "manual" : "boot", i, rc);

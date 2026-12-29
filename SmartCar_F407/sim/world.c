@@ -40,12 +40,23 @@ static uint32_t s_arm_fault_at, s_arm_fault_until;
 static unsigned s_arm_writes;
 static struct { arm_cycle_pose_t pose; int grip; } arm_goals[4096];
 static unsigned arm_goal_count;
-void sim_arm_trace_reset(void) { arm_goal_count = 0; }
+typedef struct { int goal, speed; } pitch_write_t;
+static pitch_write_t s_pitch_writes[2048];
+static unsigned s_pitch_write_count;
+void sim_arm_trace_reset(void) { arm_goal_count = 0; s_pitch_write_count = 0; }
 bool sim_arm_goal(unsigned i, arm_cycle_pose_t *goal, int *grip)
 {
     if (i >= arm_goal_count) return false;
     *goal = arm_goals[i].pose;
     *grip = arm_goals[i].grip;
+    return true;
+}
+unsigned sim_arm_pitch_write_count(void) { return s_pitch_write_count; }
+bool sim_arm_pitch_write(unsigned i, int *goal, int *speed)
+{
+    if (i >= s_pitch_write_count) return false;
+    *goal = s_pitch_writes[i].goal;
+    *speed = s_pitch_writes[i].speed;
     return true;
 }
 static int s_arm_open_bias, s_arm_close_bias;
@@ -58,6 +69,8 @@ static uint8_t s_arm_grip_temp;
 static int miss_limits;
 void sim_miss_limits(int n){miss_limits=n;}
 static int sag_ticks,shoulder_error,jammed,sim_pitch_cmd;
+static const arm_cycle_pose_t ground_motion = { ARM_CYCLE_GROUND_RAW };
+static const arm_cycle_pose_t home_motion = { ARM_HOME_RAW };
 void sim_clearance_error(int sag,int shoulder,int jam){
     sag_ticks=sag;shoulder_error=shoulder;jammed=jam;
 }
@@ -640,13 +653,13 @@ static void servo_packet(int ch, const uint8_t *b, int n)
                 for (int j = 0; j < 3; j++) s_arm_yaw_trace[i].before.raw[j] = (int)lroundf(st[j + 1].pos);
                 s_arm_yaw_trace[i].before.raw[3] = (int)lroundf(sc[SIM_PITCH].pos);
             }
-            if (descent_bias && id==SERVO_ID_SHOULDER && target==3751) {
-                st[SERVO_ID_YAW].goal=1757+descent_bias;
+            if (descent_bias && id==SERVO_ID_SHOULDER && target==ground_motion.raw[1]) {
+                st[SERVO_ID_YAW].goal=ground_motion.raw[0]+descent_bias;
                 st[SERVO_ID_YAW].pos=st[SERVO_ID_YAW].goal;
                 descent_bias=0;
             }
             sv->goal = target;
-            if (id == SERVO_ID_YAW && (target == 1760 || target == 1757)) sv->goal += yaw_bias;
+            if (id == SERVO_ID_YAW && (target == home_motion.raw[0] || target == ground_motion.raw[0])) sv->goal += yaw_bias;
             if (id == SERVO_ID_SHOULDER && target==3272 && shoulder_error && s_arm_grip_command>=710)
                 sv->goal+=shoulder_error;
             if (id == SERVO_ID_ELBOW && target == elbow_bias_goal) sv->goal += elbow_bias;
@@ -657,6 +670,8 @@ static void servo_packet(int ch, const uint8_t *b, int n)
             if (grip) s_arm_grip_command = goal;
             sv->speed = (p[5] << 8) | p[6];
             sv->goal = goal;
+            if (pitch && s_pitch_write_count < sizeof s_pitch_writes / sizeof s_pitch_writes[0])
+                s_pitch_writes[s_pitch_write_count++] = (pitch_write_t){ goal, sv->speed };
             if (grip && sv->torque && goal == (int)lroundf(sv->pos) &&
                 (s_arm_open_bias || s_arm_close_bias))
                 s_arm_grip_retarget_until = s_t + 120;

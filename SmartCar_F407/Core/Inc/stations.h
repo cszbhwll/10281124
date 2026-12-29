@@ -8,6 +8,6 @@
     [SITE_TT]    = { .low = {{0}}, .above = {{0}} }, \
     [SITE_ROUGH] = { .low = {{0}}, .above = {{0}} }, \
     [SITE_STASH] = { .low = {{0}}, .above = {{0}} }, \
-    [SITE_STACK] = { .low = {{0}}, .above = {{0}} }  \
+    [SITE_STACK] = { .low = {{1728, 3406, 1035, 525}}, .above = {{0}} }  \
 }
 #endif
