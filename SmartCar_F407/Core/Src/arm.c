@@ -720,11 +720,15 @@ static arm_cycle_result_t cycle_demo_grip_move(const arm_cycle_plan_t *p, int go
             for (int i = 0; i < 3; i++) s_raw[i] = now[i].pos;
             return ARM_CYCLE_OK;
         }
-        /* 场上取放先判空夹，再接受“合到目标”。否则空夹恰好一步跨进
-           容差时，会先走 settled 分支而漏报。 */
+        /* 场上取放先判空夹，再接受“合到目标”。只有几乎合到目标且几乎没有
+           负载时才判空夹；实车带料可能停在887~890（距目标10~13格、负载180~225），
+           不能按旧的16格位置容差误判。 */
+        unsigned load = grip->load_raw & 1023u;
         if (!opening && p->reject_empty && !grip->moving &&
-            grip->pos >= goal - ARM_POS_TOL_GRIP_COUNTS) {
-            LOG("car: close reached target with no contact or output, possible empty pick");
+            grip->pos >= goal - ARM_CYCLE_EMPTY_CLOSE_MARGIN &&
+            load < ARM_CYCLE_EMPTY_LOAD_MAX) {
+            LOG("car: close at target with no load (pos=%d target=%d load=%u), possible empty pick",
+                grip->pos, goal, load);
             rc = ARM_CYCLE_NO_CONTACT;
             goto failed;
         }
@@ -744,11 +748,12 @@ failed:
     return rc;
 }
 
-enum { CYCLE_BLEND_IN = 1u, CYCLE_BLEND_OUT = 2u, CYCLE_WRITE_TARGET = 4u };
+enum { CYCLE_BLEND_IN = 1u, CYCLE_BLEND_OUT = 2u, CYCLE_WRITE_TARGET = 4u,
+       CYCLE_GENTLE_EXTRACT = 8u };
 
-static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const arm_cycle_pose_t *pose,
-                                             int grip, bool closing_loaded, bool carrying, bool yaw_only,
-                                             unsigned blend)
+static arm_cycle_result_t cycle_move_segment_profile(const arm_cycle_plan_t *p, const arm_cycle_pose_t *pose,
+                                                     int grip, bool closing_loaded, bool carrying, bool yaw_only,
+                                                     unsigned blend, bool gentle_wrist)
 {
     if (p->demo_grip_feedback && !pose && !closing_loaded)
         return cycle_demo_grip_move(p, grip);
@@ -790,6 +795,31 @@ static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const ar
     int duration = 1;
     const int *speeds = p->field_motion ? FIELD_SPEED : CYCLE_SPEED;
     int acc = p->field_motion ? FIELD_ST_ACC : 10;
+    static const int extract_speed[ARM_CYCLE_SERVOS] = ARM_BOX_EXTRACT_SPEED;
+    static const int extract_field_speed[ARM_CYCLE_SERVOS] = ARM_BOX_EXTRACT_FIELD_SPEED;
+    static const int stack_speed[ARM_CYCLE_SERVOS] = ARM_STACK_SPEED;
+    /* 演示取放走 dry=true，carrying 始终为 false；缓抬必须按“盒内抬升姿态”
+       判定，不能再依赖 carrying，否则真实台架路径完全不会生效。 */
+    const bool gentle_extract = p->gentle_box_lift &&
+        ((blend & CYCLE_GENTLE_EXTRACT) || pose == &p->box_lift);
+    const bool gentle_stack = p->stack_motion && (pose == &p->place || pose == &p->place_above);
+    const bool gentle_stack_pick = p->stack_pick_motion &&
+        (pose == &p->pick || pose == &p->pick_above);
+    if (gentle_extract) {
+        speeds = p->field_motion ? extract_field_speed : extract_speed;
+        acc = p->field_motion ? FIELD_ST_ACC : ARM_BOX_EXTRACT_ACC;
+    } else if (gentle_stack) {
+        speeds = stack_speed;
+        acc = ARM_STACK_ACC;
+    } else if (gentle_stack_pick) {
+        speeds = stack_speed;
+        acc = ARM_STACK_ACC;
+    } else if (gentle_wrist && p->field_motion) {
+        /* 场上取盒后不单独停一次转腕，而是并入收臂，但 5 号俯仰仍按缓转
+           上限；肩/肘保持场上速度，由同段同步插值自然放慢。 */
+        speeds = extract_field_speed;
+        acc = FIELD_ST_ACC;
+    }
     for (int i = 0; i < ARM_CYCLE_SERVOS; i++) {
         if (!(mask & (1u << i))) continue;
         dist[i] = cycle_diff(now[i].pos, target[i]);
@@ -966,6 +996,13 @@ failed:
     return rc;
 }
 
+static arm_cycle_result_t cycle_move_segment(const arm_cycle_plan_t *p, const arm_cycle_pose_t *pose,
+                                             int grip, bool closing_loaded, bool carrying, bool yaw_only,
+                                             unsigned blend)
+{
+    return cycle_move_segment_profile(p, pose, grip, closing_loaded, carrying, yaw_only, blend, false);
+}
+
 static arm_cycle_result_t cycle_move(const arm_cycle_plan_t *p, const arm_cycle_pose_t *pose,
                                      int grip, bool closing_loaded, bool carrying, bool yaw_only)
 {
@@ -1032,8 +1069,9 @@ static arm_cycle_result_t cycle_transfer(const arm_cycle_plan_t *p, bool carryin
     }
     s_cycle_stage = returning ? "return: retract" : "transfer: retract";
     LOG("acycle: retract at %s side", returning ? "place" : "pick");
-    arm_cycle_result_t rc = cycle_move_segment(p, &folded, 0, false, carrying, false,
-                                               CYCLE_WRITE_TARGET | (blend_source ? CYCLE_BLEND_IN : 0));
+    arm_cycle_result_t rc = cycle_move_segment_profile(p, &folded, 0, false, carrying, false,
+                                                       CYCLE_WRITE_TARGET | (blend_source ? CYCLE_BLEND_IN : 0),
+                                                       p->field_motion && p->gentle_box_lift && !returning);
     if (rc != ARM_CYCLE_OK) return rc;
 
     int legs = p->demo_grip_feedback ? 1 : cycle_yaw_legs(start, end);
@@ -1175,14 +1213,15 @@ arm_cycle_plan_t arm_cycle_configured_plan(bool demo)
     return p;
 }
 
+static const struct { arm_cycle_pose_t pick, place; } CYCLE_BOX_POSE[] = {
+    { { ARM_CYCLE_BOX1_PICK_RAW }, { ARM_CYCLE_BOX1_PLACE_RAW } },
+    { { ARM_CYCLE_BOX2_PICK_RAW }, { ARM_CYCLE_BOX2_PLACE_RAW } },
+    { { ARM_CYCLE_BOX3_PICK_RAW }, { ARM_CYCLE_BOX3_PLACE_RAW } },
+};
+
 bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_t *plan)
 {
-    static const struct { arm_cycle_pose_t pick, place; } box_pose[] = {
-        { { ARM_CYCLE_BOX1_PICK_RAW }, { ARM_CYCLE_BOX1_PLACE_RAW } },
-        { { ARM_CYCLE_BOX2_PICK_RAW }, { ARM_CYCLE_BOX2_PLACE_RAW } },
-        { { ARM_CYCLE_BOX3_PICK_RAW }, { ARM_CYCLE_BOX3_PLACE_RAW } },
-    };
-    if (!plan || box < 1 || box > sizeof box_pose / sizeof box_pose[0]) return false;
+    if (!plan || box < 1 || box > sizeof CYCLE_BOX_POSE / sizeof CYCLE_BOX_POSE[0]) return false;
 
     *plan = arm_cycle_configured_plan(true);
     plan->pick_above = (arm_cycle_pose_t){ ARM_NEW_PICK_ABOVE_RAW };
@@ -1192,7 +1231,7 @@ bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_
     plan->pick = (arm_cycle_pose_t){ ARM_CYCLE_GROUND_RAW };
     plan->pick_above.raw[0] = plan->pick.raw[0];
     plan->pick_retract_via.raw[0] = plan->pick.raw[0];
-    plan->place = to_ground ? box_pose[box - 1].pick : box_pose[box - 1].place;
+    plan->place = to_ground ? CYCLE_BOX_POSE[box - 1].pick : CYCLE_BOX_POSE[box - 1].place;
 
     /* 回转全程使用已有收臂高位，转到盒子方向后才下探。 */
     plan->place_above.raw[0] = plan->place.raw[0];
@@ -1210,6 +1249,7 @@ bool arm_cycle_configured_box_plan(unsigned box, bool to_ground, arm_cycle_plan_
     }
     const int lift[] = ARM_BOX_LIFT_JOINT_RAW;
     plan->use_box_lift = true;
+    plan->gentle_box_lift = to_ground;
     plan->box_lift.raw[0] = plan->pick.raw[0];
     for (int i = 1; i < ARM_CYCLE_AXES; ++i) plan->box_lift.raw[i] = lift[i - 1];
     return true;
@@ -1225,6 +1265,124 @@ arm_cycle_plan_t arm_calibrated_home_plan(void)
     plan.pick_above = (arm_cycle_pose_t){ ARM_HOME_RAW };
     plan.pick_retract_via.raw[0] = plan.pick_above.raw[0];
     return plan;
+}
+
+static bool cycle_pose_recorded(const arm_cycle_pose_t *p)
+{
+    if (!p) return false;
+    for (int i = 0; i < ARM_CYCLE_AXES; ++i)
+        if (p->raw[i] < 0 || p->raw[i] > (i == C_PITCH ? 1023 : 4095)) return false;
+    return p->raw[C_PITCH] != 0;
+}
+
+bool arm_cycle_stack_plan(unsigned box, const arm_cycle_pose_t *low,
+                          const arm_cycle_pose_t *above, arm_cycle_plan_t *plan)
+{
+    if (!plan || !cycle_pose_recorded(low)) return false;
+    /* 先构造与 acycle unbox 相同的“指定盒取料”路线，再替换放料端为码垛位。 */
+    if (!arm_cycle_configured_box_plan(box, true, plan)) return false;
+
+    arm_cycle_pose_t folded = {{low->raw[0]}};
+    const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    for (int i = 1; i < ARM_CYCLE_AXES; ++i) folded.raw[i] = transfer[i - 1];
+
+    arm_cycle_pose_t target_above = folded;
+    if (cycle_pose_recorded(above)) {
+        /* 真示教了 stack above 才使用；必须与低位同向，否则拒绝而不是猜。 */
+        if (cycle_diff(above->raw[0], low->raw[0]) > ARM_CYCLE_PICK_VIA_YAW_MAX) return false;
+        target_above = *above;
+    }
+
+    plan->place = *low;
+    plan->place_above = target_above;
+    /* 码垛低位下方没有实测中间点：不沿装盒侧的 via 伸臂，直接保持收臂高位
+       转到码垛方向，再用 ARM_STACK_SPEED 低速受控下探/回撤。 */
+    plan->use_pick_retract_via = false;
+    plan->use_place_retract_via = false;
+    plan->gentle_box_lift = true;
+    plan->stack_motion = true;
+    plan->reject_empty = true;       /* 空夹合到 900 时在 close 步拒绝继续搬运。 */
+    plan->recovery_checks = true;    /* 下探/回撤途中关节输出过高也立即停。 */
+    plan->calibrated_home = false;
+    plan->field_motion = false;
+    return true;
+}
+
+static arm_cycle_result_t cycle_return_home_from(const arm_cycle_pose_t *place_above)
+{
+    /* 在已知收臂高位结束后，再沿“收臂高位→归位”的已示教路线回位。
+       这里把当前已到达的 place_above 交给同一条归位引擎，不猜测中断位置。 */
+    arm_cycle_plan_t home = arm_calibrated_home_plan();
+    home.calibrated_home = false;
+    home.field_motion = false;
+    home.use_pick_retract_via = false;
+    home.use_place_retract_via = false;
+    home.use_box_lift = false;
+    home.pick_above = home.pick = (arm_cycle_pose_t){ ARM_HOME_RAW };
+    home.place_above = home.place = *place_above;
+    if (!cycle_plan_ok(&home, true)) return ARM_CYCLE_BAD_PLAN;
+    return arm_cycle_demo_home(&home);
+}
+
+arm_cycle_result_t arm_cycle_stack_run(const arm_cycle_plan_t *plan)
+{
+    if (!plan) return ARM_CYCLE_BAD_PLAN;
+    arm_cycle_result_t rc = arm_cycle_demo_run(plan);
+    if (rc != ARM_CYCLE_OK) return rc;
+    if (sys_aborted()) return ARM_CYCLE_STOPPED;
+    return cycle_return_home_from(&plan->place_above);
+}
+
+bool arm_cycle_unstack_plan(unsigned box, const arm_cycle_pose_t *low,
+                            const arm_cycle_pose_t *above, arm_cycle_plan_t *plan)
+{
+    if (!plan || box < 1 || box > sizeof CYCLE_BOX_POSE / sizeof CYCLE_BOX_POSE[0] ||
+        !cycle_pose_recorded(low)) return false;
+
+    const int transfer[] = ARM_NEW_TRANSFER_JOINT_RAW;
+    arm_cycle_pose_t stack_above = {{low->raw[0]}};
+    for (int i = 1; i < ARM_CYCLE_AXES; ++i) stack_above.raw[i] = transfer[i - 1];
+    if (cycle_pose_recorded(above)) {
+        /* 有实测 above 就用它的肩/肘/俯仰；回转仍与实测低位同向。 */
+        if (cycle_diff(above->raw[0], low->raw[0]) > ARM_CYCLE_PICK_VIA_YAW_MAX) return false;
+        stack_above = *above;
+        stack_above.raw[0] = low->raw[0];
+    }
+
+    const arm_cycle_pose_t box_place = CYCLE_BOX_POSE[box - 1].place;
+    arm_cycle_pose_t box_folded = {{box_place.raw[0]}};
+    for (int i = 1; i < ARM_CYCLE_AXES; ++i) box_folded.raw[i] = transfer[i - 1];
+
+    *plan = arm_cycle_configured_plan(true);
+    plan->use_retracted_transfer = true;
+    for (int i = 0; i < ARM_CYCLE_AXES - 1; ++i) plan->transfer_joint[i] = transfer[i];
+    plan->pick = *low;
+    plan->pick_above = stack_above;
+    plan->place = box_place;
+    plan->place_above = box_folded;
+    /* 取料端没有实测中间点：从收臂高位低速下探，低位夹到物料后再沿原路
+       收起，随后才转到指定盒方向。绝不经过地面取料点。 */
+    plan->use_pick_retract_via = false;
+    plan->use_place_retract_via = false;
+    plan->use_box_lift = true;
+    plan->box_lift = stack_above;
+    plan->gentle_box_lift = true;     /* 低位收腕也限速，并用于低位抬升 */
+    plan->stack_pick_motion = true;
+    plan->stack_motion = false;
+    plan->reject_empty = true;
+    plan->recovery_checks = true;
+    plan->calibrated_home = false;
+    plan->field_motion = false;
+    return true;
+}
+
+arm_cycle_result_t arm_cycle_unstack_run(const arm_cycle_plan_t *plan)
+{
+    if (!plan) return ARM_CYCLE_BAD_PLAN;
+    arm_cycle_result_t rc = arm_cycle_demo_run(plan);
+    if (rc != ARM_CYCLE_OK) return rc;
+    if (sys_aborted()) return ARM_CYCLE_STOPPED;
+    return cycle_return_home_from(&plan->place_above);
 }
 
 static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool demo, bool home_only, bool *grip_started)
@@ -1406,9 +1564,11 @@ static arm_cycle_result_t cycle_run(const arm_cycle_plan_t *p, bool dry, bool de
             LOG("acycle: %u/8 %s", i + 1, step[i].name);
         else
             LOG("acycle: %u/8 %s grip_target=%d", i + 1, step[i].name, step[i].grip);
+        unsigned blend = p->use_box_lift && step[i].pose == &pick_lift ? CYCLE_WRITE_TARGET : 0;
+        if (p->gentle_box_lift && step[i].pose == &pick_lift) blend |= CYCLE_GENTLE_EXTRACT;
         rc = step[i].transfer ? cycle_transfer(p, step[i].carrying, false) :
-             cycle_move_segment(p, step[i].pose, step[i].grip, step[i].closing_loaded, step[i].carrying, false,
-                                p->use_box_lift && step[i].pose == &pick_lift ? CYCLE_WRITE_TARGET : 0);
+             cycle_move_segment_profile(p, step[i].pose, step[i].grip, step[i].closing_loaded,
+                                        step[i].carrying, false, blend, false);
         if (rc != ARM_CYCLE_OK) {
             LOG("acycle: stopped at %s (%d)", s_cycle_stage, (int)rc);
             return rc;

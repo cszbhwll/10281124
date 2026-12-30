@@ -56,8 +56,11 @@ typedef struct {
     bool demo_grip_feedback;                 /* 仅桌面演示：空载上沿 1 格和夹爪实测容差 */
     bool use_box_lift;
     arm_cycle_pose_t box_lift;  /* Loaded lift, independent of the empty approach and folded turn. */
+    bool gentle_box_lift;       /* 从车上盒内夹取后缓抬、缓收腕；不依赖 carrying 标志 */
+    bool stack_motion;          /* 码垛低位下探/回撤使用独立低速、低加速度 */
+    bool stack_pick_motion;     /* 反向码垛：从码垛低位下探/抬升取料使用独立低速 */
     bool field_motion;         /* competition stations only, not boot or manual moves */
-    bool reject_empty;   /* Field transfers: reject a fully closed gripper with zero indicated load. */
+    bool reject_empty;   /* Reject only near-closed gripper with negligible load. */
     bool calibrated_home;                    /* Select the measured box route before homing. */
     bool recovery_checks;                    /* 归位时复核已示教路线和各关节输出 */
     int min[ARM_CYCLE_SERVOS], max[ARM_CYCLE_SERVOS];
@@ -75,6 +78,16 @@ typedef enum {
 /* 从取料上方启动，放下后撤到放料上方。dry 时不把空载开合判为夹到物料。 */
 arm_cycle_result_t arm_cycle_run(const arm_cycle_plan_t *plan, bool dry);
 arm_cycle_plan_t arm_calibrated_home_plan(void);
+/* 单次码垛：从指定盒取料，放到码垛低位并张爪，随后退出。above 未示教时
+ * 以收臂高位作为下探起点，低速受控下探；不伪造站点 above。 */
+bool arm_cycle_stack_plan(unsigned box, const arm_cycle_pose_t *low,
+                          const arm_cycle_pose_t *above, arm_cycle_plan_t *plan);
+arm_cycle_result_t arm_cycle_stack_run(const arm_cycle_plan_t *plan);
+/* 反向码垛：从码垛低位取回物料，放入指定车载盒后退出。above 未示教时
+ * 从收臂高位低速下探；不碰地面取料点。 */
+bool arm_cycle_unstack_plan(unsigned box, const arm_cycle_pose_t *low,
+                            const arm_cycle_pose_t *above, arm_cycle_plan_t *plan);
+arm_cycle_result_t arm_cycle_unstack_run(const arm_cycle_plan_t *plan);
 /* Record the four positioning joints only. No torque or position writes. */
 bool arm_sample_station(arm_cycle_pose_t *out);
 bool arm_check_plan(const arm_cycle_plan_t *plan);

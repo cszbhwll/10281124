@@ -153,14 +153,16 @@
 #define ARM_BOX_LIFT_JOINT_RAW    { 2496, 1117, 348 } /* Lift before retracting; keep the source yaw. */
 #define ARM_CYCLE_PLACE_ABOVE_RAW  { 1642, 2960, 2857, 904 } /* 2026-11-19 示教；到此处需复核横移路线 */
 #define ARM_CYCLE_PLACE_RAW        { 1642, 2771, 2858, 908 } /* 2026-11-19 空载示教，腕部读数908~909 */
-/* 2026-12-15: shared pickup/drop poses per box. One shared ground pickup/drop point. */
-#define ARM_CYCLE_GROUND_RAW      { 1757, 3751, 1513, 455 }
-#define ARM_CYCLE_BOX1_PICK_RAW   { 713, 2498, 694, 326 }
-#define ARM_CYCLE_BOX1_PLACE_RAW  { 713, 2498, 694, 326 }
-#define ARM_CYCLE_BOX2_PICK_RAW   { 238, 2905, 743, 522 }
-#define ARM_CYCLE_BOX2_PLACE_RAW  { 238, 2905, 743, 522 }
-#define ARM_CYCLE_BOX3_PICK_RAW   { 3839, 2473, 685, 330 }
-#define ARM_CYCLE_BOX3_PLACE_RAW  { 3839, 2473, 685, 330 }
+/* 2026-12-28 实车手摆实测（连续两次读数一致）：地面取放共用一点，
+ * 1、3 号盒取放共用一点，2 号盒夹取与放置分开。上方、收臂和回转路径点
+ * 保持不变，上力复现待验。 */
+#define ARM_CYCLE_GROUND_RAW      { 1731, 3760, 1541, 414 }
+#define ARM_CYCLE_BOX1_PICK_RAW   { 731, 2451, 656, 312 }
+#define ARM_CYCLE_BOX1_PLACE_RAW  { 731, 2451, 656, 312 }
+#define ARM_CYCLE_BOX2_PICK_RAW   { 225, 2863, 698, 522 }
+#define ARM_CYCLE_BOX2_PLACE_RAW  { 229, 2768, 839, 422 } /* 2026-12-28 重测：2号盒放置点与夹取点不同 */
+#define ARM_CYCLE_BOX3_PICK_RAW   { 3777, 2517, 699, 334 }
+#define ARM_CYCLE_BOX3_PLACE_RAW  { 3777, 2517, 699, 334 }
 
 #define ARM_CYCLE_USE_RETRACTED_TRANSFER 1   /* 收臂后单独分段回转，到另一侧再伸臂 */
 #define ARM_CYCLE_TRANSFER_JOINT_RAW { 3191, 2859, 915 } /* 2026-11-19 放料侧收臂高位：肩/肘/腕 */
@@ -195,6 +197,11 @@
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_HIGH 900 /* 高输出只允许短暂经过（原 800） */
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_STOP 1000 /* 更高输出立即停止（原 900）；须大于上面的 LOAD_STOP */
 #define ARM_CYCLE_DEMO_GRIP_OUTPUT_MS   400u /* 高输出容忍时间（原 180） */
+/* 空夹判定：只有同时满足“距关闭目标 <=8 格”且“负载 <120”才判空夹。
+ * 实车装料合爪反馈目标900、实际887、负载225（另一次实际890、负载180），
+ * 旧的 goal-16 位置阈值会把真物料误判为空夹；完全空载到900且几乎无负载才拒绝。 */
+#define ARM_CYCLE_EMPTY_CLOSE_MARGIN    8
+#define ARM_CYCLE_EMPTY_LOAD_MAX        120u
 
 
 #define ARM_BASE_X_MM            45.0f     /* 回转轴在车体坐标中的位置：偏车头 */
@@ -245,7 +252,7 @@
 /* 夹爪 SC09 原始位置——【标定】 */
 #define GRIP_RAW_OPEN                    400 /* 2026-11-25 新装配开爪目标，实测407 */
 #define GRIP_RAW_CLOSE_TRIAL_MAX 1003      /* 2026-11-19 ID4 试调上限：空载反馈1002，卸力后仍为1002；非夹持设定 */
-#define GRIP_RAW_CLOSE                   750 /* 舵机4(SC09夹爪)关闭目标：按现场要求设为750 */
+#define GRIP_RAW_CLOSE                   900 /* 舵机4(SC09夹爪)关闭目标：按现场要求设为900，待实车验收 */
 /* 2026-11-13：向980分段试探，在实际目标964、反馈约910时，负载幅值840超过测试阈值650，已自动卸力。
  * 用户补充：继续加紧后夹持已有改善，后续增加防滑材料；最终夹持值、重复开合和空夹判断留待复测。
  * 650是本轮测试软件停止阈值，非舵机额定极限；loadRaw去方向位后反映电机PWM控制输出，非夹持力测量。
@@ -281,6 +288,17 @@
 #define ARM_MANUAL_TOL_COUNTS      8       /* smove 单轴手动调节的到位容差 */
 /* Station runs only, in servo ticks/s. Keep calibration and boot speeds separate. */
 #define FIELD_AXIS_SPEED      { 2900, 2750, 2750, 1250, 1800 } /* Field grip: preserve travel time for 350 counts open-to-close. */
+/* 从车上盒内取料后的抬升/收腕单独限速。尤其 5 号俯仰舵机：2 号盒取料时
+ * 需从 522 转到收臂角 348~350（约 51°），原来演示速度 220、场上速度
+ * 1250 都会猛甩腕部导致夹不住。演示 100 格/秒；场上 500 格/秒并并入
+ * 收臂动作，不额外停顿。缓抬按“盒内抬升姿态”判定，不再依赖带料标志
+ * （演示路径带料标志为 false）。肩/肘演示仍用低加速度 10。 */
+#define ARM_BOX_EXTRACT_SPEED       { 1050, 780, 780, 100, 1400 }
+#define ARM_BOX_EXTRACT_FIELD_SPEED { 2900, 2750, 2750, 500, 1400 }
+#define ARM_BOX_EXTRACT_ACC         10
+/* 码垛低位没有实测 above 时，从收臂高位低速下探/回撤的专用速度。 */
+#define ARM_STACK_SPEED             { 1050, 700, 700, 140, 1400 }
+#define ARM_STACK_ACC               10
 #define FIELD_OPEN_SPEED    1993
 #define FIELD_ST_ACC        ARM_ACC
 #define GRIP_TIME_MS             350       /* 夹爪开合等待时间 */

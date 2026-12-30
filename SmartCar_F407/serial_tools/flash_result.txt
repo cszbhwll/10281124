@@ -3,28 +3,6 @@
 22:57:07  chip id 0x413 (0x413 = STM32F405/407)
 22:57:07  erasing flash (about 10-30 s) ...
 22:57:23  erase done
-22:57:24  written 8192 / 171264 bytes
-22:57:25  written 16384 / 171264 bytes
-22:57:26  written 24576 / 171264 bytes
-22:57:27  written 32768 / 171264 bytes
-22:57:29  written 40960 / 171264 bytes
-22:57:30  written 49152 / 171264 bytes
-22:57:31  written 57344 / 171264 bytes
-22:57:32  written 65536 / 171264 bytes
-22:57:33  written 73728 / 171264 bytes
-22:57:34  written 81920 / 171264 bytes
-22:57:36  written 90112 / 171264 bytes
-22:57:37  written 98304 / 171264 bytes
-22:57:38  written 106496 / 171264 bytes
-22:57:39  written 114688 / 171264 bytes
-22:57:40  written 122880 / 171264 bytes
-22:57:41  written 131072 / 171264 bytes
-22:57:42  written 139264 / 171264 bytes
-22:57:44  written 147456 / 171264 bytes
-22:57:45  written 155648 / 171264 bytes
-22:57:46  written 163840 / 171264 bytes
 22:57:47  write done, 171264 bytes
 22:58:09  verify OK
-22:58:12  program started. First output from the board:
-
 22:58:12  DONE
