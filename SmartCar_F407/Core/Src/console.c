@@ -81,6 +81,94 @@ static bool s_bad_line;
 static char s_cmd[64];
 static bool s_pending;
 static bool s_test_active;
+
+tune_params_t g_tune = {
+    .fwd_scale    = FWD_SCALE,
+    .strafe_scale = STRAFE_SCALE,
+    .rot_scale    = ROT_SCALE,
+    .imu_scale    = IMU_SCALE,
+    .imu_yaw_sign = IMU_YAW_SIGN,
+    .kp_pos       = NAV_KP_POS,
+    .kp_ang       = NAV_KP_ANG,
+    .vmax_mmps    = NAV_VMAX_MMPS,
+    .acc_mmps2    = NAV_ACC_MMPS2,
+    .wmax_dps     = NAV_WMAX_DPS,
+    .wacc_dps2    = NAV_WACC_DPS2,
+    .mot_limit    = MOTOR_SPEED_LIMIT,
+};
+
+void tune_reset_defaults(void)
+{
+    g_tune.fwd_scale    = FWD_SCALE;
+    g_tune.strafe_scale = STRAFE_SCALE;
+    g_tune.rot_scale    = ROT_SCALE;
+    g_tune.imu_scale    = IMU_SCALE;
+    g_tune.imu_yaw_sign = IMU_YAW_SIGN;
+    g_tune.kp_pos       = NAV_KP_POS;
+    g_tune.kp_ang       = NAV_KP_ANG;
+    g_tune.vmax_mmps    = NAV_VMAX_MMPS;
+    g_tune.acc_mmps2    = NAV_ACC_MMPS2;
+    g_tune.wmax_dps     = NAV_WMAX_DPS;
+    g_tune.wacc_dps2    = NAV_WACC_DPS2;
+    g_tune.mot_limit    = MOTOR_SPEED_LIMIT;
+}
+
+static void log_f3(const char *name, float v)
+{
+    int sign = v < 0 ? -1 : 1;
+    float av = v < 0 ? -v : v;
+    int ip = (int)av;
+    int fp = (int)((av - (float)ip) * 1000.0f + 0.5f);
+    if (fp >= 1000) { ip++; fp -= 1000; }
+    LOG("  %-13s = %s%d.%03d", name, sign < 0 ? "-" : "", ip, fp);
+}
+
+static void cmd_cfg(int n, char **a)
+{
+    if (n == 1 || !strcmp(a[1], "show")) {
+        LOG("----- 联调运行参数 (断电恢复 robot_config.h 默认值) -----");
+        log_f3("fwd_scale", g_tune.fwd_scale);
+        log_f3("strafe_scale", g_tune.strafe_scale);
+        log_f3("rot_scale", g_tune.rot_scale);
+        log_f3("imu_scale", g_tune.imu_scale);
+        LOG("  %-13s = %+d", "imu_sign", g_tune.imu_yaw_sign);
+        log_f3("kp_pos", g_tune.kp_pos);
+        log_f3("kp_ang", g_tune.kp_ang);
+        log_f3("vmax", g_tune.vmax_mmps);
+        log_f3("acc", g_tune.acc_mmps2);
+        log_f3("wmax", g_tune.wmax_dps);
+        log_f3("wacc", g_tune.wacc_dps2);
+        LOG("  %-13s = %d", "mot_limit", g_tune.mot_limit);
+        LOG("用法: cfg set <参数名> <数值> | cfg reset");
+        return;
+    }
+    if (!strcmp(a[1], "reset") && n == 2) {
+        tune_reset_defaults();
+        LOG("cfg: 已恢复编译默认参数");
+        return;
+    }
+    if (!strcmp(a[1], "set") && n == 4) {
+        const char *k = a[2];
+        float v = (float)atof(a[3]);
+        int iv = atoi(a[3]);
+        if (!strcmp(k, "fwd_scale") && v >= 0.5f && v <= 1.5f) g_tune.fwd_scale = v;
+        else if (!strcmp(k, "strafe_scale") && v >= 0.5f && v <= 1.5f) g_tune.strafe_scale = v;
+        else if (!strcmp(k, "rot_scale") && v >= 0.5f && v <= 1.5f) g_tune.rot_scale = v;
+        else if (!strcmp(k, "imu_scale") && v >= 0.5f && v <= 1.5f) g_tune.imu_scale = v;
+        else if (!strcmp(k, "imu_sign") && (iv == 1 || iv == -1)) g_tune.imu_yaw_sign = iv;
+        else if (!strcmp(k, "kp_pos") && v >= 0.5f && v <= 20.0f) g_tune.kp_pos = v;
+        else if (!strcmp(k, "kp_ang") && v >= 0.5f && v <= 20.0f) g_tune.kp_ang = v;
+        else if (!strcmp(k, "vmax") && v >= 50.0f && v <= 800.0f) g_tune.vmax_mmps = v;
+        else if (!strcmp(k, "acc") && v >= 100.0f && v <= 4000.0f) g_tune.acc_mmps2 = v;
+        else if (!strcmp(k, "wmax") && v >= 20.0f && v <= 360.0f) g_tune.wmax_dps = v;
+        else if (!strcmp(k, "wacc") && v >= 50.0f && v <= 2000.0f) g_tune.wacc_dps2 = v;
+        else if (!strcmp(k, "mot_limit") && iv >= 5 && iv <= 45) g_tune.mot_limit = iv;
+        else { LOG("cfg: 参数名无效或数值超限 (输入 cfg 查看列表)"); return; }
+        LOG("cfg: %s 已更新，输入 cfg 查看当前全部参数", k);
+        return;
+    }
+    LOG("用法: cfg [show] | cfg set <参数名> <数值> | cfg reset");
+}
 #if SERVO_TEST_MODE
 static int s_last_arm_result = -1;
 static bool s_last_sequence;
@@ -127,18 +215,17 @@ static void help(void)
 #if SERVO_TEST_MODE
     LOG("lcdtest             LCD test / 5 s");
     integrated_help();
-#else
-    LOG("i2c                 扫描 I2C 总线");
-    LOG("bat                 读电池电压");
+#endif
+    LOG("cfg [show|set|reset] 查看或在线调节底盘/导航/陀螺仪参数");
+    LOG("i2c / bat           扫描 I2C 总线 / 读电池电压");
     LOG("mot <1-4> <速度>    单独转某个通道 2 秒（速度 -45~45，脉冲/10ms）");
-    LOG("wheel               依次让 左前/右前/左后/右后 向前转，检查接线与方向");
-    LOG("enc                 显示四个轮子累计脉冲");
+    LOG("wheel / enc         检查四轮转向 / 显示四个轮子累计脉冲");
     LOG("move <前mm> <左mm> <转角度>  相对移动（转角在 ±180° 内）");
-    LOG("spin <圈数>         原地逆时针转 N 圈（标定 ROT_SCALE 用）");
+    LOG("spin <圈数>         原地逆时针转 N 圈（标定 ROT_SCALE / IMU_SCALE 用）");
     LOG("imu [0|off|on]      陀螺仪读数；0 累计角度清零；off/on 临时关闭/打开");
     LOG("goto <x> <y> <角度>  走到场地坐标；route 同参数但沿车道走");
     LOG("pose <x> <y> <角度>  设定当前位置；odom 显示当前位置");
-#endif
+    LOG("qr / tt / tof       显示二维码 / 转盘数据 / 8 路激光测距与障碍物");
     LOG("sprobe              Scan all IDs at 8 baud rates; read only; restores UART");
     LOG("sbaud <baud>        Set controller UART baud only (test firmware)");
     LOG("sscan               扫描舵机总线上的 ID 1~20，打印位置/电压/温度（舵机不动）");
@@ -422,17 +509,16 @@ static void execute(char *line)
     if (strcmp(c, "astatus") && strcmp(c, "saxis") && (strcmp(c, "smove") || n > 1))
         sys_set_abort(false);
 #if SERVO_TEST_MODE
-    if (strcmp(c, "help") && strcmp(c, "?") && strcmp(c, "sscan") &&
-        strcmp(c, "sping") && strcmp(c, "sread") && strcmp(c, "snudge") &&
-        strcmp(c, "sfree") && strcmp(c, "scal") && strcmp(c, "sid") &&
-        strcmp(c, "start") && strcmp(c, "sprobe") && strcmp(c, "sbaud") && strcmp(c, "acycle") && strcmp(c, "astatus") &&
-        strcmp(c, "saxis") && strcmp(c, "smove") && strcmp(c, "vcheck") && strcmp(c, "ahome")) {
-        LOG("未知命令。输入 help 查看五轴、底盘和视觉联动指令");
+    if (!strcmp(c, "arm") || !strcmp(c, "ik") || !strcmp(c, "grip") ||
+        !strcmp(c, "fold") || !strcmp(c, "home") || !strcmp(c, "slot") ||
+        !strcmp(c, "task") || !strcmp(c, "run") || !strcmp(c, "storque") || !strcmp(c, "sraw")) {
+        LOG("五轴联调模式下请使用 start/acycle/sfree/smove/rehearse/race；输入 help 查看");
         return;
     }
 #endif
 
     if (!strcmp(c, "help") || !strcmp(c, "?")) help();
+    else if (!strcmp(c, "cfg")) cmd_cfg(n, a);
     else if (!strcmp(c, "vcheck")) {
         if (n != 2 || a[1][0] < '1' || a[1][0] > '6' || a[1][1] != 0) {
             LOG("用法：vcheck <颜色1~6>");

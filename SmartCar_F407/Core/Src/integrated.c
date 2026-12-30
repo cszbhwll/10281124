@@ -20,6 +20,7 @@
 typedef enum { SITE_TT, SITE_ROUGH, SITE_STASH, SITE_STACK, SITE_COUNT } site_id_t;
 typedef struct { arm_cycle_pose_t low, above; } station_t;
 static station_t sites[SITE_COUNT] = SMARTCAR_STATIONS;
+static arm_cycle_pose_t observe_pose = SMARTCAR_RING_OBSERVE_RAW;
 static const char *const names[] = { "tt", "rough", "stash", "stack" };
 static bool drive, race, timed_match, sensors;
 static unsigned completed;
@@ -219,11 +220,21 @@ static bool report(void)
         LOG("site %s %s low=%d,%d,%d,%d above=%d,%d,%d,%d", names[k],
             ok ? "set" : "missing/invalid", a[0],a[1],a[2],a[3], b[0],b[1],b[2],b[3]);
     }
+    LOG("site observe %s %d,%d,%d,%d", recorded(&observe_pose) ? "set" : "missing/invalid",
+        observe_pose.raw[0], observe_pose.raw[1], observe_pose.raw[2], observe_pose.raw[3]);
     return all;
 }
 
 static void teach(const char *site, const char *level)
 {
+    if (!strcmp(site, "observe") && !level) {
+        if (arm_sample_station(&observe_pose)) {
+            LOG("teach observe saved in RAM only; copy rcheck to SMARTCAR_RING_OBSERVE_RAW in stations.h");
+            report();
+        }
+        return;
+    }
+    if (!level) { LOG("usage: teach tt|rough|stash|stack low|above | teach observe"); return; }
     for (int k = 0; k < SITE_COUNT; ++k) {
         if (strcmp(site, names[k])) continue;
         arm_cycle_pose_t *dest = !strcmp(level,"above") ? &sites[k].above :
@@ -235,7 +246,42 @@ static void teach(const char *site, const char *level)
         }
         return;
     }
-    LOG("usage: teach tt|rough|stash|stack low|above");
+    LOG("usage: teach tt|rough|stash|stack low|above | teach observe");
+}
+
+static void teach_adj(const char *site, const char *level, int axis, int delta)
+{
+    static const int ax_id[4] = { 1, 2, 3, 5 };
+    int idx = -1;
+    for (int j = 0; j < 4; ++j) if (ax_id[j] == axis) idx = j;
+    if (idx < 0 || delta < -300 || delta > 300) {
+        LOG("usage: teach adj tt|rough|stash|stack low|above <axis 1|2|3|5> <delta -300..300>");
+        return;
+    }
+    if (!strcmp(site, "observe")) {
+        if (!recorded(&observe_pose)) { LOG("teach adj: observe not recorded yet"); return; }
+        int maxv = idx < 3 ? 4095 : 1023;
+        int nv = observe_pose.raw[idx] + delta;
+        if (nv < 0 || nv > maxv) { LOG("teach adj: out of range %d (0..%d)", nv, maxv); return; }
+        observe_pose.raw[idx] = nv;
+        LOG("teach adj observe axis %d %+d -> %d (RAM only)", axis, delta, nv);
+        report();
+        return;
+    }
+    for (int k = 0; k < SITE_COUNT; ++k) {
+        if (strcmp(site, names[k])) continue;
+        arm_cycle_pose_t *dest = !strcmp(level,"above") ? &sites[k].above :
+                                 !strcmp(level,"low") ? &sites[k].low : NULL;
+        if (!dest || !recorded(dest)) { LOG("teach adj: %s %s not recorded yet", site, level); return; }
+        int maxv = idx < 3 ? 4095 : 1023;
+        int nv = dest->raw[idx] + delta;
+        if (nv < 0 || nv > maxv) { LOG("teach adj: out of range %d (0..%d)", nv, maxv); return; }
+        dest->raw[idx] = nv;
+        LOG("teach adj %s %s axis %d %+d -> %d (RAM only)", site, level, axis, delta, nv);
+        report();
+        return;
+    }
+    LOG("usage: teach adj tt|rough|stash|stack low|above <axis 1|2|3|5> <delta>");
 }
 
 /* Station work is done with the taught 1/2/3/5 pose. ID4 still uses the
@@ -474,6 +520,87 @@ static bool align_target(bool tt, int wanted, int site, bool verify_only)
     return false;
 }
 
+/*
+ * 机械臂展平识别圆环并停靠到正下方固定位置：
+ *   1. 确认底盘停稳，机械臂从归位点展开到示教的 observe_pose（展平观察姿态）
+ *   2. 切到 OpenMV $MODE,3，连续两帧有效采样后按相对坐标 (dx, dy) 闭环微移底盘
+ *   3. 偏差 <= VISION_ALIGN_TOL_MM 且连续两帧确认后锁定位置
+ */
+static bool ring_dock(int wanted, bool fold_after)
+{
+    if (!recorded(&observe_pose)) {
+        LOG("ringdock: 请先用 sfree all 手摆展平姿态并执行 teach observe");
+        return false;
+    }
+    if (motor_drv_init() != 0 || sys_aborted()) return false;
+    errors = motor_drv_error_count();
+    if (!stopped()) return false;
+    arm_cycle_plan_t h = arm_calibrated_home_plan();
+    phase("ringdock: flatten arm");
+    if (!connect_poses(h.pick_above, observe_pose)) return false;
+    sys_wait_ms(250);
+    if (sys_aborted()) return false;
+    camera_mode(VMODE_RING, 0);
+
+    uint32_t t = sys_now(), last_stamp = 0, accept_after = 0;
+    unsigned corrections = 0, confirmed = 0;
+    bool have_stamp = false, need_new = false, locked = false;
+    const float max_offset = VISION_RING_MAX_OFFSET_MM * 2.0f;
+
+    while (!sys_aborted() && sys_now() - t < VISION_RING_ALIGN_TIMEOUT_MS) {
+        sys_poll();
+        if (sys_aborted()) break;
+        vision_ring_t rf;
+        if (!vision_get_ring(&rf, VISION_ALIGN_FRAME_AGE_MS) || !rf.found) continue;
+        if (wanted > 0 && rf.number != 0 && rf.number != wanted) continue;
+        if (have_stamp && rf.stamp == last_stamp) continue;
+        if (need_new && (int32_t)(rf.stamp - accept_after) <= 0) continue;
+        last_stamp = rf.stamp;
+        have_stamp = true;
+
+        float dist = hypotf(rf.dx, rf.dy);
+        if (dist > max_offset) {
+            LOG("ringdock: offset %.1f mm exceeds %.1f mm", (double)dist, (double)max_offset);
+            break;
+        }
+        if (dist <= VISION_ALIGN_TOL_MM) {
+            if (++confirmed >= 2) {
+                LOG("ringdock: locked! dx=%d dy=%d mm", (int)rf.dx, (int)rf.dy);
+                locked = true;
+                break;
+            }
+            accept_after = rf.stamp;
+            need_new = true;
+            continue;
+        }
+        confirmed = 0;
+        if (corrections >= VISION_ALIGN_MAX_CORRECTIONS) break;
+        float gain = dist > VISION_ALIGN_MAX_STEP_MM ? VISION_ALIGN_MAX_STEP_MM / dist : 1.0f;
+        pose_t pose = chassis_pose();
+        point_t q = robot_to_field(pose, rf.dx * gain, rf.dy * gain);
+        pose_t next = { q.x, q.y, pose.th };
+        LOG("ringdock: step=%u dx=%d dy=%d mm", corrections + 1, (int)rf.dx, (int)rf.dy);
+        if (!go(next, false)) break;
+        ++corrections;
+        accept_after = sys_now();
+        need_new = true;
+    }
+    if (!locked) LOG("ringdock: failed after %u steps", corrections);
+    if (locked && !sys_aborted()) {
+        /* 相机基准点 (132, 86) 对准后，按实测固定偏置平移到夹爪正上方（向后 40 mm，向左 55 mm） */
+        pose_t pose = chassis_pose();
+        point_t q = robot_to_field(pose, -40.0f, 55.0f);
+        pose_t final_pose = { q.x, q.y, pose.th };
+        LOG("ringdock: shift to gripper dx=-40 dy=55 mm");
+        if (!go(final_pose, false)) locked = false;
+    }
+    if (fold_after && !sys_aborted()) {
+        phase("ringdock: retract");
+        if (!connect_poses(observe_pose, h.pick_above)) return false;
+    }
+    return locked;
+}
+
 static bool qr_wait(task_t *task, uint32_t timeout_ms)
 {
     char line[24];
@@ -689,6 +816,9 @@ void integrated_help(void)
     LOG("track <1-3>         地面工程16段路线，首段中途执行往返");
     LOG("camera ping|qr|tt|ring   只查视觉。align tt <颜色1-6> 或 align ring <环号1-3> 会移动车身");
     LOG("teach tt|rough|stash|stack low|above  只读示教，断电丢失；rcheck 查看");
+    LOG("teach observe                         记录机械臂展平观察圆环姿态");
+    LOG("teach adj <工位> <low|above> <轴1|2|3|5> <增量>  微调已示教工位单轴坐标");
+    LOG("ringdock [fold] [环号0-3]  机械臂展平识别圆环并移动到圆环正下方固定位置");
     LOG("station <工位> take|put <盒1-3> <颜色或环号>  停车点对准并单次转运");
     LOG("rehearse <1|2>      实车全程联调，两批24次转运后返程，不按3分钟提前返程");
     LOG("race <1|2>          从启停区扫码执行两批比赛。rstatus 查看上次联动");
@@ -711,10 +841,34 @@ bool integrated_command(int n, char **a)
     if (!strcmp(cmd,"rstatus")) { status(); return true; }
     if (!strcmp(cmd,"rcheck")) { report(); return true; }
     if (!strcmp(cmd,"teach")) {
-        if (n != 3) integrated_help();
-        else if (!port_key_down(PORT_KEY_AUX)) {
+        if (n == 2 && !strcmp(a[1],"observe")) {
+            if (!port_key_down(PORT_KEY_AUX)) {
+                sys_set_abort(false);
+                teach("observe", NULL);
+            }
+        } else if (n == 6 && !strcmp(a[1],"adj")) {
+            teach_adj(a[2], a[3], atoi(a[4]), atoi(a[5]));
+        } else if (n == 5 && !strcmp(a[1],"adj") && !strcmp(a[2],"observe")) {
+            teach_adj("observe", "observe", atoi(a[3]), atoi(a[4]));
+        } else if (n != 3) {
+            integrated_help();
+        } else if (!port_key_down(PORT_KEY_AUX)) {
             sys_set_abort(false);
             teach(a[1],a[2]);
+        }
+        return true;
+    }
+    if (!strcmp(cmd,"ringdock")) {
+        bool fold_after = false;
+        int wanted = 0;
+        for (int i = 1; i < n; ++i) {
+            if (!strcmp(a[i], "fold")) fold_after = true;
+            else wanted = atoi(a[i]);
+        }
+        if (wanted < 0 || wanted > 3) { integrated_help(); return true; }
+        if (!port_key_down(PORT_KEY_AUX)) {
+            sys_set_abort(false);
+            ring_dock(wanted, fold_after);
         }
         return true;
     }

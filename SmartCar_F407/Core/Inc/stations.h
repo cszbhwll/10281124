@@ -10,4 +10,7 @@
     [SITE_STASH] = { .low = {{0}}, .above = {{0}} }, \
     [SITE_STACK] = { .low = {{0}}, .above = {{0}} }  \
 }
+#ifndef SMARTCAR_RING_OBSERVE_RAW
+#define SMARTCAR_RING_OBSERVE_RAW {{ 1756, 3046, 1850, 288 }}
+#endif
 #endif

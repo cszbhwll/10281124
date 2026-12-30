@@ -11,6 +11,7 @@
 #include "chassis.h"
 #include "field.h"
 #include "robot_config.h"
+#include "console.h"
 #include "sys.h"
 #include "obstacle.h"
 #include <string.h>
@@ -67,7 +68,7 @@ static void add_seg(pose_t p, bool pass, float vmax, float v_exit)
     seg_t *g = &s_seg[s_nseg++];
     if (s_nseg >= 2) { g->a.x = s_seg[s_nseg - 2].p.x; g->a.y = s_seg[s_nseg - 2].p.y; }
     else { pose_t c = chassis_pose(); g->a.x = c.x; g->a.y = c.y; }
-    g->p = p; g->pass = pass; g->vmax = vmax > 0 ? vmax : NAV_VMAX_MMPS; g->v_exit = v_exit;
+    g->p = p; g->pass = pass; g->vmax = vmax > 0 ? vmax : g_tune.vmax_mmps; g->v_exit = v_exit;
     g->pass_tol = (v_exit < 80.0f) ? 15.0f : NAV_PASS_TOL_MM;
     g->pos_tol = NAV_POS_TOL_MM; g->ang_tol = DEG2RAD(NAV_ANG_TOL_DEG);   /* 急转弯的途经点要贴近了再转，避免甩出去 */
 }
@@ -164,22 +165,22 @@ void nav_update(void)
         dist_b = dist - (g->pass ? 0.1f : 0.073f) * hypotf(mvx, mvy);
         if (dist_b < 0) dist_b = 0;
     }
-    float v_brake = sqrtf(g->v_exit * g->v_exit + 2.0f * NAV_ACC_MMPS2 * 0.8f * dist_b);
+    float v_brake = sqrtf(g->v_exit * g->v_exit + 2.0f * g_tune.acc_mmps2 * 0.8f * dist_b);
     if (v > v_brake) v = v_brake;
-    if (!g->pass && v > NAV_KP_POS * dist) v = NAV_KP_POS * dist;
+    if (!g->pass && v > g_tune.kp_pos * dist) v = g_tune.kp_pos * dist;
     if (dist > g->pos_tol * 0.5f && v < MIN_SPEED_MMPS) v = MIN_SPEED_MMPS;
     if (!g->pass && dist < g->pos_tol * 0.5f) v = 0;
 
     /* 角速度 */
-    float wmax = DEG2RAD(NAV_WMAX_DPS);
-    float w = NAV_KP_ANG * eth;
+    float wmax = DEG2RAD(g_tune.wmax_dps);
+    float w = g_tune.kp_ang * eth;
     float turn_left = fabsf(eth);
 #if SERVO_TEST_MODE
     float vxf, vyf, wf;
     chassis_measured_velocity(&vxf,&vyf,&wf);
     if (wf*eth > 0) turn_left = fmaxf(0,turn_left - 0.07f*fabsf(wf));
 #endif
-    float w_brake = sqrtf(2.0f * DEG2RAD(NAV_WACC_DPS2) * 0.8f * turn_left);
+    float w_brake = sqrtf(2.0f * DEG2RAD(g_tune.wacc_dps2) * 0.8f * turn_left);
     if (fabsf(w) > w_brake) w = copysignf(w_brake, eth);
     w = clampf(w, -wmax, wmax);
     if (fabsf(eth) > g->ang_tol * 0.5f && fabsf(w) < MIN_W_RADPS) w = copysignf(MIN_W_RADPS, eth);
@@ -252,7 +253,7 @@ nav_result_t nav_turn_to(float th)
 {
     pose_t p = chassis_pose();
     p.th = wrap_pi(th);
-    return nav_goto(p, NAV_VMAX_MMPS);
+    return nav_goto(p, g_tune.vmax_mmps);
 }
 
 /* ---------------- 路线规划 ---------------- */
@@ -406,8 +407,8 @@ static int plan_route(pose_t from, pose_t target, wp_t wp[MAX_WP])
         pose_t a = raw[k_rot]; a.th = from.th;
         /* 这一段要够长，车开完这段时已经转完；否则剩下的转动会带到下一段（那段没按转动检查过） */
         float L = dist2d(a.x, a.y, raw[k_rot + 1].x, raw[k_rot + 1].y);
-        float t_rot = fabsf(wrap_pi(target.th - from.th)) / DEG2RAD(NAV_WMAX_DPS) + 0.4f;
-        if (L > NAV_VMAX_MMPS * t_rot && segment_safe(a, raw[k_rot + 1])) { rot_moving = true; raw[k_rot].th = from.th; }
+        float t_rot = fabsf(wrap_pi(target.th - from.th)) / DEG2RAD(g_tune.wmax_dps) + 0.4f;
+        if (L > g_tune.vmax_mmps * t_rot && segment_safe(a, raw[k_rot + 1])) { rot_moving = true; raw[k_rot].th = from.th; }
     }
 
     /* 贪心省点：在转身点前后两段里，分别尽量直接连到最远的安全点（不能跨过转身点） */
@@ -436,7 +437,7 @@ static void start_route(pose_t target)
     /* 情况1：已经在目标附近且朝向一致（如沿加工区从一个圆环挪到下一个）→ 直接平移过去 */
     if (dist2d(cur.x, cur.y, target.x, target.y) < 400.0f &&
         fabsf(wrap_pi(cur.th - target.th)) < DEG2RAD(5.0f) && segment_safe_m(cur, target, 0.0f)) {
-        add_seg(target, false, NAV_VMAX_MMPS, 0);
+        add_seg(target, false, g_tune.vmax_mmps, 0);
         bg_start();
         s_route_on = true; s_route_target = target; s_route_clear = OBS_CLEAR_MM; s_route_sig = 1.0f;
         return;
@@ -483,16 +484,16 @@ static void start_route(pose_t target)
             return;
         }
         LOG("nav: 没有可走的路线，尝试直接过去");
-        add_seg(target, false, NAV_VMAX_MMPS, 0);
+        add_seg(target, false, g_tune.vmax_mmps, 0);
         bg_start();
         return;
     }
-    if (wp[0].rotate_here) { pose_t r = cur; r.th = goal.th; add_seg(r, false, NAV_VMAX_MMPS, 0); }
+    if (wp[0].rotate_here) { pose_t r = cur; r.th = goal.th; add_seg(r, false, g_tune.vmax_mmps, 0); }
     for (int i = 1; i < n; i++) {
         bool last = (i == n - 1);
         if (last || wp[i].rotate_here) {
-            add_seg(wp[i].p, false, NAV_VMAX_MMPS, 0);
-            if (wp[i].rotate_here) { pose_t r = wp[i].p; r.th = goal.th; add_seg(r, false, NAV_VMAX_MMPS, 0); }
+            add_seg(wp[i].p, false, g_tune.vmax_mmps, 0);
+            if (wp[i].rotate_here) { pose_t r = wp[i].p; r.th = goal.th; add_seg(r, false, g_tune.vmax_mmps, 0); }
         } else {
             /* 拐弯处减速：转角 20°~45° 以 CORNER_SPEED 经过；超过 45° 几乎停下再转，防止过弯甩出车道 */
             float a1 = atan2f(wp[i].p.y - wp[i - 1].p.y, wp[i].p.x - wp[i - 1].p.x);
@@ -500,9 +501,9 @@ static void start_route(pose_t target)
             float turn = fabsf(wrap_pi(a2 - a1));
             float k = 1.0f - turn / DEG2RAD(20.0f);
             if (k < 0) k = 0;
-            float v_exit = CORNER_SPEED + (NAV_VMAX_MMPS - CORNER_SPEED) * k;
+            float v_exit = CORNER_SPEED + (g_tune.vmax_mmps - CORNER_SPEED) * k;
             if (turn > DEG2RAD(45.0f)) v_exit = 50.0f;      /* 急转弯：几乎停下再转 */
-            add_seg(wp[i].p, true, NAV_VMAX_MMPS, v_exit);
+            add_seg(wp[i].p, true, g_tune.vmax_mmps, v_exit);
         }
     }
     if (use_pre) add_seg(target, false, 200.0f, 0);
@@ -541,7 +542,7 @@ uint32_t nav_estimate_path_ms(pose_t from, pose_t target)
     float t = 0;
     for (int i = 1; i < n; i++) {
         float L = dist2d(wp[i - 1].p.x, wp[i - 1].p.y, wp[i].p.x, wp[i].p.y);
-        t += L / (NAV_VMAX_MMPS * 0.85f) + 0.3f;           /* 系数按模拟实测标定：返程估计 ≈ 实际 +1s */
+        t += L / (g_tune.vmax_mmps * 0.85f) + 0.3f;           /* 系数按模拟实测标定：返程估计 ≈ 实际 +1s */
         if (wp[i].rotate_here || wp[i - 1].rotate_here) t += 1.2f;
     }
     return (uint32_t)(t * 1000.0f) + 1000;

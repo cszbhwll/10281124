@@ -4,6 +4,7 @@
 #include "chassis.h"
 #include "motor_drv.h"
 #include "robot_config.h"
+#include "console.h"
 #include "sys.h"
 #include <string.h>
 
@@ -143,9 +144,9 @@ static void update_odometry(float dt)
     memcpy(s_last_cnt, cnt, sizeof cnt);
 
     /* 正运动学：由四轮位移求车体位移（车体坐标） */
-    float dx  = ( d[WHEEL_FL] + d[WHEEL_FR] + d[WHEEL_RL] + d[WHEEL_RR]) * 0.25f * FWD_SCALE;
-    float dy  = (-d[WHEEL_FL] + d[WHEEL_FR] + d[WHEEL_RL] - d[WHEEL_RR]) * 0.25f * STRAFE_SCALE;
-    float dth = (-d[WHEEL_FL] + d[WHEEL_FR] - d[WHEEL_RL] + d[WHEEL_RR]) * 0.25f / K_ROT * ROT_SCALE;
+    float dx  = ( d[WHEEL_FL] + d[WHEEL_FR] + d[WHEEL_RL] + d[WHEEL_RR]) * 0.25f * g_tune.fwd_scale;
+    float dy  = (-d[WHEEL_FL] + d[WHEEL_FR] + d[WHEEL_RL] - d[WHEEL_RR]) * 0.25f * g_tune.strafe_scale;
+    float dth = (-d[WHEEL_FL] + d[WHEEL_FR] - d[WHEEL_RL] + d[WHEEL_RR]) * 0.25f / K_ROT * g_tune.rot_scale;
 
     /* 有陀螺仪就用陀螺仪的角度（更准），否则用轮子算出来的 */
     float yaw;
@@ -169,14 +170,14 @@ void chassis_update(float dt)
 
     /* 加速度限制（线速度按合成向量限，角速度单独限） */
     float dvx = s_cmd_vx - s_out_vx, dvy = s_cmd_vy - s_out_vy;
-    float dv = hypotf(dvx, dvy), maxdv = NAV_ACC_MMPS2 * dt;
+    float dv = hypotf(dvx, dvy), maxdv = g_tune.acc_mmps2 * dt;
     if (dv > maxdv) { s_out_vx += dvx * maxdv / dv; s_out_vy += dvy * maxdv / dv; }
     else            { s_out_vx = s_cmd_vx;        s_out_vy = s_cmd_vy; }
-    s_out_w = approach(s_out_w, s_cmd_w, DEG2RAD(NAV_WACC_DPS2) * dt);
+    s_out_w = approach(s_out_w, s_cmd_w, DEG2RAD(g_tune.wacc_dps2) * dt);
 
     /* 逆运动学：车体速度 → 四个轮子线速度 */
-    float k = K_ROT / ROT_SCALE;
-    float vx = s_out_vx / FWD_SCALE, vy = s_out_vy / STRAFE_SCALE;   /* 打滑多的方向，轮子要多转一点 */
+    float k = K_ROT / g_tune.rot_scale;
+    float vx = s_out_vx / g_tune.fwd_scale, vy = s_out_vy / g_tune.strafe_scale;   /* 打滑多的方向，轮子要多转一点 */
     float w[4];
     w[WHEEL_FL] = vx - vy - k * s_out_w;
     w[WHEEL_FR] = vx + vy + k * s_out_w;
@@ -184,7 +185,7 @@ void chassis_update(float dt)
     w[WHEEL_RR] = vx - vy + k * s_out_w;
 
     /* 有轮子超过最大速度时，四个轮子按比例一起缩小，保证方向不变 */
-    float vmax_wheel = (float)MOTOR_SPEED_LIMIT * MM_PER_COUNT * 100.0f;
+    float vmax_wheel = (float)g_tune.mot_limit * MM_PER_COUNT * 100.0f;
     float m = 0;
     for (int i = 0; i < 4; i++) if (fabsf(w[i]) > m) m = fabsf(w[i]);
     if (m > vmax_wheel) for (int i = 0; i < 4; i++) w[i] *= vmax_wheel / m;

@@ -43,12 +43,14 @@ ENABLE_QR = True
 
 # ---- 像素→毫米标定（现场用 100mm 标尺实测后改）----
 CAL = {
-    "DOWN":   {"kx": 0.50, "ky": 0.50, "ox": 0, "oy": 0},
+    "DOWN":   {"kx": -0.96, "ky": 0.86, "ox": 0, "oy": 0},
     "GIMBAL": {"kx": 0.35, "ky": 0.35, "ox": 0, "oy": 0},
 }
 
-# ---- 夹爪投影点在画面里的像素坐标（标定后填）----
-GRIPPER_PX = {"DOWN": (160, 120), "GIMBAL": (160, 120)}
+# ---- 夹爪投影点 / 机械臂展平后圆环基准点在画面里的像素坐标（已按实测标定）----
+GRIPPER_PX = {"DOWN": (132, 86), "GIMBAL": (160, 120)}
+RING_SEARCH_RX = 130   # 圆环搜索窗口半宽（320x240 下覆盖绝大部分视野）
+RING_SEARCH_RY = 100   # 圆环搜索窗口半高
 
 # ---- 物料颜色阈值（LAB），现场必须重新调 ----
 thresholds = [
@@ -117,7 +119,7 @@ def ms_diff(a, b):
 #    状态向量 = [位置, 速度]
 # ============================================================
 class KF1D:
-    def __init__(self, dt=1.0 / 15.0, q=0.05, r=6.0):
+    def __init__(self, dt=1.0 / 15.0, q=0.1, r=1.5):
         self.dt = dt
         self.q = q          # 过程噪声：模型多不可信
         self.r = r          # 观测噪声：测量多不准
@@ -125,13 +127,20 @@ class KF1D:
         self.v = 0.0
         self.p00, self.p01 = 1.0, 0.0
         self.p10, self.p11 = 0.0, 1.0
+        self.initialized = False
 
     def reset(self, z=0.0):
         self.x, self.v = float(z), 0.0
         self.p00, self.p01 = 1.0, 0.0
         self.p10, self.p11 = 0.0, 1.0
+        self.initialized = False
 
     def update(self, z):
+        if not self.initialized:
+            self.x = float(z)
+            self.v = 0.0
+            self.initialized = True
+            return self.x, self.v
         dt = self.dt
 
         # ---------- 预测 ----------
@@ -467,17 +476,17 @@ def task_ring(img):
     # 找圆在灰度图上做（省一半时间），画图仍画在彩色原图上
     gray = img.to_grayscale()
 
-    circles = gray.find_circles(threshold=2500,
+    circles = gray.find_circles(threshold=2100,
                                 x_margin=10, y_margin=10, r_margin=10,
-                                r_min=15, r_max=60, r_step=2)
+                                r_min=15, r_max=75, r_step=2)
 
-    # ---- 只保留画面中心区域的圆 ----
+    # ---- 只保留搜索窗口内的圆，并锁定离目标点最近的那一个（防止等距三黑环互相跳变）----
     valid = []
+    gx, gy = GRIPPER_PX[MOUNT]
     if circles:
-        mx = gray.width() // 2
-        my = gray.height() // 2
         for c in circles:
-            if abs(_v(c, "x") - mx) < 60 and abs(_v(c, "y") - my) < 60:
+            cx, cy = _v(c, "x"), _v(c, "y")
+            if abs(cx - gx) < RING_SEARCH_RX and abs(cy - gy) < RING_SEARCH_RY:
                 valid.append(c)
 
     if not valid:
@@ -490,7 +499,7 @@ def task_ring(img):
 
     lost_cnt = 0
 
-    c = max(valid, key=lambda o: _v(o, "r"))
+    c = min(valid, key=lambda o: (_v(o, "x") - gx) ** 2 + (_v(o, "y") - gy) ** 2)
     raw_x, raw_y, r = _v(c, "x"), _v(c, "y"), _v(c, "r")
 
     fx, _ = kf_x.update(raw_x)

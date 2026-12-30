@@ -22,6 +22,7 @@
 
 #if USE_MPU6050
 #include "chassis.h"
+#include "console.h"
 #include "port.h"
 #include "sys.h"
 #include <math.h>
@@ -116,7 +117,7 @@ void imu_update(void)
     /* 待机时车不动：让零漂慢慢跟上温度变化（时间常数约 10 秒） */
     if (s_track && fabsf(d) < 0.5f) s_bias += 0.002f * d;
     if (fabsf(d) < 0.3f) d = 0;                         /* 很小的抖动当成静止，减少漂移 */
-    d *= IMU_SCALE * (float)IMU_YAW_SIGN;
+    d *= g_tune.imu_scale * (float)g_tune.imu_yaw_sign;
     s_total_deg += d * dt;
     s_yaw = wrap_pi(s_yaw + DEG2RAD(d) * dt);
 }
@@ -144,7 +145,7 @@ void imu_debug(int action)
     read_gz_raw(&r);
     LOG("imu: 角度 %d°  累计 %d.%d°  当前角速度 %d°/s  零漂 %d.%02d°/s  读失败累计 %d 次%s",
         (int)RAD2DEG(s_yaw), (int)s_total_deg, (int)fabsf(s_total_deg * 10) % 10,
-        (int)((r - s_bias) * IMU_SCALE * IMU_YAW_SIGN),
+        (int)((r - s_bias) * g_tune.imu_scale * g_tune.imu_yaw_sign),
         (int)s_bias, (int)(fabsf(s_bias) * 100) % 100, s_fail_total, s_off ? "  [已手动关闭]" : "");
 }
 
